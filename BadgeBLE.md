@@ -77,7 +77,8 @@ The "mode" bytes are a combination of two 4 bit values. The high nibble describe
   0000f055-0000-1000-8000-00805f9b34fb)
 - Characteristic: 0xF057 (128-bit equivalent:
   0000f057-0000-1000-8000-00805f9b34fb)
-  - Write property: to receive controls and configs
+  - Write and Write Without Response properties: to receive controls and
+    configs. The MTU is 96, so a whole streamed frame fits in one write.
 - Characteristic: 0xF056 (128-bit equivalent:
   0000f056-0000-1000-8000-00805f9b34fb)
   - Notify property: to return error codes
@@ -132,6 +133,10 @@ Parameters:
 - Enter streaming mode `0x00`. This command stops all animations, clears the
   screen, and switches the device to streaming mode.
 - Leave streaming mode `0x01`. This command resumes all normal operations.
+
+On entering, the badge asks the client for a connection interval of 15 to 30
+ms. The badge also leaves streaming mode when the connection ends or when the
+menu is opened with a button.
 
 Returns:
 

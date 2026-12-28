@@ -2,6 +2,7 @@ name: Build firmware
 
 # Builds the firmware for the USB-C badge with 2 buttons and 44 x 11 LEDs.
 # A push to main also puts the files under Releases > Latest build.
+# A push to another branch puts them in a prerelease named after the branch.
 on:
   push:
     branches: ['**']
@@ -50,12 +51,16 @@ jobs:
             out/badgemagic-ch582.bin
             out/badgemagic-ch582.elf
 
-      - name: Publish the latest build
-        if: github.ref_name == 'main'
+      - name: Publish the build
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete latest-build --yes --cleanup-tag || true
-          gh release create latest-build out/badgemagic-ch582.bin out/badgemagic-ch582.elf \
-            --target "$GITHUB_SHA" --prerelease --title "Latest build" \
-            --notes "USB-C badge with 2 buttons, 44 x 11 LEDs, CH582M. Built from $(git describe --tags --always)."
+          if [ "$GITHUB_REF_NAME" = main ]; then
+            tag=latest-build; title="Latest build"
+          else
+            tag="preview-${GITHUB_REF_NAME//\//-}"; title="Preview of $GITHUB_REF_NAME"
+          fi
+          gh release delete "$tag" --yes --cleanup-tag || true
+          gh release create "$tag" out/badgemagic-ch582.bin out/badgemagic-ch582.elf \
+            --target "$GITHUB_SHA" --prerelease --title "$title" \
+            --notes "USB-C badge with 2 buttons, 44 x 11 LEDs, CH582M. Built from $GITHUB_REF_NAME, commit $(git rev-parse --short HEAD)."

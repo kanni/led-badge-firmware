@@ -6,8 +6,9 @@
 #include "CH58x_common.h"
 
 #ifndef BLE_BUFF_LEN
-// MTU = 64 but clients should request new MTU, otherwise default will be 23
-#define BLE_BUFF_LEN (64 + 4)
+// MTU = 96, so that a streamed frame (1 + 88 bytes) fits in one write.
+// Clients should request a new MTU, otherwise the default will be 23.
+#define BLE_BUFF_LEN (96 + 4)
 #endif
 
 #ifndef BLE_TX_NUM_EVENT
@@ -20,7 +21,8 @@
 #endif
 
 #ifndef BLE_MEMHEAP_SIZE
-#define BLE_MEMHEAP_SIZE                    (1024 * 6)
+// 1 KB more than before, for the longer packet buffers
+#define BLE_MEMHEAP_SIZE                    (1024 * 7)
 #endif
 
 #ifndef CENTRAL_MAX_CONNECTION

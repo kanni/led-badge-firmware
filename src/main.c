@@ -364,12 +364,22 @@ static void start_normal_animation()
 	tmos_stop_task(common_taskid, BLE_NEXT_STEP);
 }
 
+// Shows again what the current mode showed before streaming started
 static void resume_from_streaming()
 {
-	if (badge_cfg.ble_always_on) {
+	switch (mode) {
+	case NORMAL:
 		start_normal_animation();
-	} else {
+		break;
+	case DOWNLOAD:
 		start_ble_animation();
+		break;
+	case MENU:
+		disp_menu();
+		break;
+	default:
+		// The clock and the games redraw the screen by themselves
+		break;
 	}
 }
 
@@ -386,14 +396,27 @@ int streaming_enabled;
 
 uint8_t streaming_setting(uint8_t *params, uint16_t len)
 {
+	if (len < 1)
+		return -1;
 	if (params[0] == 0x00) { // enter streaming mode
 		stop_all_animation();
 		streaming_enabled = 1;
+		ble_request_fast_link();
 	} else if (params[0] == 0x01) { // return to normal mode
-		resume_from_streaming();
-		streaming_enabled = 0;
+		streaming_stop();
+	} else {
+		return -1;
 	}
 	return 0;
+}
+
+// Also called when the connection ends or the user opens the menu
+void streaming_stop()
+{
+	if (! streaming_enabled)
+		return;
+	streaming_enabled = 0;
+	resume_from_streaming();
 }
 
 uint8_t stream_bitmap(uint8_t *params, uint16_t len)
@@ -838,6 +861,7 @@ static void enter_games_submenu(void)
 
 void return_to_menu()
 {
+	streaming_enabled = 0;
 	stop_all_animation();
 	tmos_stop_task(common_taskid, CLOCK_TICK);
 	tmos_stop_task(common_taskid, STOPWATCH_TICK);

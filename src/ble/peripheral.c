@@ -156,6 +156,7 @@ static void link_onTerminated(gapRoleEvent_t *pe)
 	gapTerminateLinkEvent_t *event = (gapTerminateLinkEvent_t *)pe;
 	GAPRole_TerminateLink(pe->linkCmpl.connectionHandle);
 	legacy_reset_auth(); //clears authorised flag on disconnect
+	streaming_stop(); // do not keep the last streamed frame forever
 	enable_advertising(TRUE);
 
 #ifdef OTA_ENABLED
@@ -267,6 +268,29 @@ static uint16 peripheral_task(uint8 task_id, uint16 events)
 #endif
 
 	return 0;
+}
+
+// Asks the phone for the shortest connection interval that iOS accepts, so
+// that streamed frames arrive quickly. iOS wants an interval of at least
+// 15 ms, a range of at least 15 ms and a timeout of 2 to 6 seconds.
+#define FAST_MIN_CONN_INTERVAL  12  // 15 ms (units of 1.25ms)
+#define FAST_MAX_CONN_INTERVAL  24  // 30 ms (units of 1.25ms)
+#define FAST_CONN_TIMEOUT       200 // 2 s (units of 10ms)
+
+void ble_request_fast_link()
+{
+	if (conn_list.connHandle == GAP_CONNHANDLE_INIT)
+		return;
+	if (conn_list.connInterval != 0
+				&& conn_list.connInterval <= FAST_MAX_CONN_INTERVAL)
+		return; // already fast enough
+
+	GAPRole_PeripheralConnParamUpdateReq(conn_list.connHandle,
+				FAST_MIN_CONN_INTERVAL,
+				FAST_MAX_CONN_INTERVAL,
+				SLAVE_LATENCY,
+				FAST_CONN_TIMEOUT,
+				taskid);
 }
 
 void ble_enable_advertise()
