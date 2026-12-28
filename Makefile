@@ -20,11 +20,9 @@ OPT = -Os
 #######################################
 # Get current version
 #######################################
-VERSION = $(shell git describe --tags --dirty)
-VERSION_ABBR = $(shell git describe --abbrev=0 --tags 2>/dev/null || echo "unknown")
-ifeq ($(VERSION_ABBR),unknown)
-	$(warning Unable to determine version from git tags)
-endif
+# Without tags, as in a repository that has none, the version comes from the VERSION file.
+VERSION_ABBR = $(shell git describe --abbrev=0 --tags 2>/dev/null || cat VERSION)
+VERSION = $(shell git describe --tags --dirty 2>/dev/null || echo "$(VERSION_ABBR)-g$$(git rev-parse --short HEAD)")
 
 #######################################
 # key count variant
