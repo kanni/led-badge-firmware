@@ -1,3 +1,8 @@
+> **This is a fork** of [fossasia/badgemagic-firmware](https://github.com/fossasia/badgemagic-firmware) for the
+> [LED Lab](https://github.com/kanni/led-badge-lab) app. It will add a live mode, longer animations and
+> per-pixel dimming. For now the code is unchanged. Only the USB-C badge with 2 buttons and 44 x 11 LEDs
+> is built: see **Releases > Latest build**.
+
 # badgemagic-firmware
 
 Hardware details and information to build an open firmware for Bluetooth LED badges, compatible with [Badge Magic app](https://github.com/fossasia/badgemagic-app)

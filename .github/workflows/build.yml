@@ -1,0 +1,61 @@
+name: Build firmware
+
+# Builds the firmware for the USB-C badge with 2 buttons and 44 x 11 LEDs.
+# A push to main also puts the files under Releases > Latest build.
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+env:
+  MRS_TOOLCHAIN: MRS_Toolchain_Linux_x64_V1.92
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # Only for the latest-build release.
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # The version comes from the tags.
+
+      - name: Cache the compiler
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.MRS_TOOLCHAIN }}
+          key: ${{ env.MRS_TOOLCHAIN }}-gcc8
+
+      - name: Download the compiler
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          wget -q https://github.com/ch32-riscv-ug/MounRiver_Studio_Community_miror/releases/download/1.92-toolchain/$MRS_TOOLCHAIN.tar.xz
+          tar -xf $MRS_TOOLCHAIN.tar.xz $MRS_TOOLCHAIN/RISC-V_Embedded_GCC
+          rm $MRS_TOOLCHAIN.tar.xz
+
+      - name: Build
+        run: |
+          export PREFIX=$PWD/$MRS_TOOLCHAIN/RISC-V_Embedded_GCC/bin/riscv-none-embed-
+          BUILD_DIR=out KEY_COUNT=2 make -j$(nproc)
+          sha256sum out/badgemagic-ch582.bin
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-usb-c-2key
+          path: |
+            out/badgemagic-ch582.bin
+            out/badgemagic-ch582.elf
+
+      - name: Publish the latest build
+        if: github.ref_name == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest-build --yes --cleanup-tag || true
+          gh release create latest-build out/badgemagic-ch582.bin out/badgemagic-ch582.elf \
+            --target "$GITHUB_SHA" --prerelease --title "Latest build" \
+            --notes "USB-C badge with 2 buttons, 44 x 11 LEDs, CH582M. Built from $(git describe --tags --always)."
