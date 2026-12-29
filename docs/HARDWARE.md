@@ -136,3 +136,51 @@ vendor's routine. (badge)
 
 After `wchisp flash` the firmware starts with `R8_RESET_STATUS` = 1, a
 power-on reset. (badge)
+
+## Program flash
+
+Measured on the badge with the console command `f`: erasing a block of
+4 KiB takes 17 ms, writing a page of 256 bytes 1.6 ms. All interrupts are
+held up for that time. A page of an erased block can be written a second time
+as long as the second write only changes bytes that are still `FF`: the
+16 bytes at the start of a slot are written that way. (badge)
+
+`wchisp flash` erases only the blocks the firmware needs, so the animations
+behind it survive a new firmware. (badge)
+
+## Processor load and power
+
+At 60 MHz, measured with the console command `r`:
+
+| | Main loop | Display interrupt |
+|---|---|---|
+| Three clips, two of them with 16 levels, Bluetooth off | 26 % | 5 to 14 % |
+| A picture that does not change | 15 % | 3 to 5 % |
+
+The 15 % were the scheduler of the Bluetooth stack, run after each of the
+5500 and more display interrupts a second; it now runs after every 8th.
+Working out the port values of a frame with 16 levels takes about 1.3 ms.
+
+With Bluetooth off the processor is stopped (`wfi`) between interrupts.
+**No current has been measured.** There is no way to do that from USB.
+
+The system clock stays at 60 MHz: the shortest flash of an LED is 6 clock
+cycles, and at a lower clock the dark levels would get coarser by the same
+factor. The LEDs take far more than the processor in any case.
+
+## Bluetooth
+
+- Sending a notification and then freeing its buffer although the stack
+  had accepted it, as the FOSSASIA code did, breaks the connection after a
+  few notifications: of 198 answers to live frames one arrived, then the
+  link was gone. Freed only when the stack refuses it: 557 of 561 arrived
+  over 12 s at 47 frames a second. (badge)
+- Upload speed from a computer (BlueZ, writes of 93 bytes without response):
+  7600 to 10700 bytes a second. With writes of 20 bytes: 1760. (badge)
+- **Open:** from the same computer, live frames with 16 levels (3 writes a
+  frame, about 50 frames a second) lost the connection within seconds,
+  three times, and a legacy upload over Bluetooth did not get through,
+  while the legacy upload over USB and the new upload over Bluetooth did.
+  That computer also failed to connect on every other attempt after it had
+  been asleep, so these are not confirmed as faults of the firmware. To be
+  tested from the phone.

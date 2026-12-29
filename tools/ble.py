@@ -32,13 +32,24 @@ async def find():
 
 
 async def connect():
-    badges = await find()
-    if not badges:
-        sys.exit("no badge found. Is Bluetooth on (KEY2)?")
-    dev, name, rssi = max(badges, key=lambda b: b[2])
-    print("connecting to %s %s (%d dBm)" % (name, dev.address, rssi))
-    client = BleakClient(dev)
-    await client.connect()
+    # Seen with BlueZ: every other attempt to connect times out, and the
+    # device is forgotten after that. So scan again and try again.
+    for attempt in range(4):
+        badges = await find()
+        if not badges:
+            if attempt == 3:
+                sys.exit("no badge found. Is Bluetooth on (KEY2)?")
+            continue
+        dev, name, rssi = max(badges, key=lambda b: b[2])
+        print("connecting to %s %s (%d dBm)" % (name, dev.address, rssi))
+        client = BleakClient(dev)
+        try:
+            await client.connect(timeout=8)
+            break
+        except Exception as e:
+            if attempt == 3:
+                raise
+            print("  no connection (%s), trying again" % type(e).__name__)
     try:    # BlueZ only tells the MTU when asked like this
         await client._backend._acquire_mtu()
     except Exception:
@@ -136,7 +147,7 @@ async def live16(seconds):
             await client.write_gatt_char(F057, bytes([4, c]) + frame[c * 6:(c + per) * 6],
                                          response=False)
         n += 1
-        await asyncio.sleep(0.01)
+        await asyncio.sleep(float(os.environ.get("GAP", "0.01")))
     dt = time.time() - t0
     await client.write_gatt_char(F057, b"\x02\x01", response=True)
     await asyncio.sleep(0.3)

@@ -814,10 +814,10 @@ int main()
 
 	PFIC->SCTLR &= ~(1 << 2); // wfi is a nap, not the deep sleep
 	while (1) {
-		// With Bluetooth on, the main loop spins as it always did. With
-		// the processor stopped between interrupts, connections from a
-		// computer came up one time in three and uploads were a third
-		// slower; why is not known.
+		// With Bluetooth on, the main loop spins as it always did.
+		// Stopping the processor then as well is untested: when it was
+		// tried, the computer used for the test had Bluetooth trouble of
+		// its own, and the two could not be told apart.
 		if (bt_on) {
 			TMOS_SystemProcess();
 			continue;
