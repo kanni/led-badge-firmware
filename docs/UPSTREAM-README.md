@@ -13,10 +13,10 @@ Hardware details and information to build an open firmware for Bluetooth LED bad
 ## Supported Hardware
 
 > **Warning: Flashing this firmware on an unsupported badge can brick it permanently.**
-> The OEM firmware is read-protected. Copies of the original firmware are linked under
-> [Restoring the original firmware](#restoring-the-original-firmware), but only for 2-key USB-C
-> CH582M badges. Other supported badges (4-key, Micro-USB) may have no matching recovery image:
-> [read out your own firmware](tools/oem-dump/README.md) before overwriting it.
+> The OEM firmware is read-protected, and this repository neither contains nor links to copies
+> of it: [read out your own firmware](tools/oem-dump/README.md) before overwriting it.
+> [Restoring the original firmware](#restoring-the-original-firmware) lists the SHA-256 of the
+> images known for 2-key USB-C CH582M badges.
 > See [#59](https://github.com/fossasia/badgemagic-firmware/issues/59) for a real example of this happening.
 
 This firmware targets **one specific badge variant**:
@@ -470,13 +470,13 @@ settings to the data flash. To go back to the manufacturer's firmware both
 areas have to be put back, with the code flash and data flash image of the same
 build.
 
-> **Note:** These images are not built or hosted by this project. They are
-> copies of the manufacturer's firmware for 2-key USB-C CH582M badges (11×44
-> LEDs, bootloader `02.40`), shared by a community member on a file host. The
-> SHA-256 values below are from our own copies: we downloaded every linked file
-> and verified that it matches. The links can disappear or change, and several
-> files have the same name, so compare the SHA-256 of your download before
-> flashing, and do not flash these images on any other badge.
+> **Note:** This repository does not contain the manufacturer's firmware and
+> does not link to copies of it: it is closed source and not ours to pass on.
+> The links of the FOSSASIA README were removed here. The tables below keep the
+> file names, sizes and SHA-256 values of the images FOSSASIA tested on 2-key
+> USB-C CH582M badges (11×44 LEDs, bootloader `02.40`), so that you can tell
+> which one an image is. Several files have the same name, so compare the
+> SHA-256 before flashing, and do not flash these images on any other badge.
 
 If you still have the original firmware on your badge, read it out and keep it
 before flashing anything: see [tools/oem-dump](tools/oem-dump/README.md). That
@@ -490,17 +490,17 @@ testing.
 
 | File | Area | Size | SHA-256 |
 |------|------|------|---------|
-| [`oem_firmware_badge1.bin`](https://anondrop.net/zdxgyk5bny5f6j7axpba) | Code flash  | 217088 bytes | `d214f2b0481c850c482d0dfe9aa88aa3a493be03685d40f7e8217dfeb318d08e` |
-| [`oem_eeprom.bin`](https://anondrop.net/yzz3josxhiiyqfk5ldna)          | Data flash  | 32768 bytes  | `3991a1e10960a802a030fbc453c23a5d16c67601de5fd1da0d00e50fbd55ace1` |
+| `oem_firmware_badge1.bin` | Code flash  | 217088 bytes | `d214f2b0481c850c482d0dfe9aa88aa3a493be03685d40f7e8217dfeb318d08e` |
+| `oem_eeprom.bin`          | Data flash  | 32768 bytes  | `3991a1e10960a802a030fbc453c23a5d16c67601de5fd1da0d00e50fbd55ace1` |
 
 **Set 2: build A, for the board it came from (red LEDs).** Verified: flashed
 and run during our testing.
 
 | File | Area | Size | SHA-256 |
 |------|------|------|---------|
-| [`firmware.bin`](https://anondrop.net/nrmgli7bh4uglm2nml6q) | Code flash | 200704 bytes | `783fe7f9633d294b37a07601a8e79025ac8751afc1627b219f8eeb94cb78c3b2` |
-| [`eeprom.bin`](https://anondrop.net/w7qpxy65yj6nlzqzv3ga)   | Data flash | 32768 bytes  | `4ed86a9102e044d21795e726c4942c1979076b025868644f639701f15e625723` |
-| [`full-flash_3c81a7f517c8fa3e.bin`](https://anondrop.net/lxdmjrynyzre55y7fmpa) | Whole flash, for reference only | 524288 bytes | `a6248cd60b217b602152459067c9eb35689a5cc540942b30fea230f3df0c0a17` |
+| `firmware.bin` | Code flash | 200704 bytes | `783fe7f9633d294b37a07601a8e79025ac8751afc1627b219f8eeb94cb78c3b2` |
+| `eeprom.bin`   | Data flash | 32768 bytes  | `4ed86a9102e044d21795e726c4942c1979076b025868644f639701f15e625723` |
+| `full-flash_3c81a7f517c8fa3e.bin` | Whole flash, for reference only | 524288 bytes | `a6248cd60b217b602152459067c9eb35689a5cc540942b30fea230f3df0c0a17` |
 
 **Set 3: build A with its button handling changed for board `0x01`** (43 bytes
 differ from set 2). The button routine was compared with the original in an
@@ -509,14 +509,14 @@ detection is unchanged, so it may not work on this board.
 
 | File | Area | Size | SHA-256 |
 |------|------|------|---------|
-| [`firmware.bin`](https://anondrop.net/woeju6ezmkdvke264usq) | Code flash | 200704 bytes | `eb0ac7d0c42c148a1ff807c09cc2839a3b3f13ef77e3e98b6059b3cf373d5bbb` |
-| [`eeprom.bin`](https://anondrop.net/kqx7huubskbhardex34q)   | Data flash | 32768 bytes  | `4ed86a9102e044d21795e726c4942c1979076b025868644f639701f15e625723` |
+| `firmware.bin` | Code flash | 200704 bytes | `eb0ac7d0c42c148a1ff807c09cc2839a3b3f13ef77e3e98b6059b3cf373d5bbb` |
+| `eeprom.bin`   | Data flash | 32768 bytes  | `4ed86a9102e044d21795e726c4942c1979076b025868644f639701f15e625723` |
 
 Sets 2 and 3 use the same file names, so keep each set in its own directory.
 In the commands below, replace `FIRMWARE` and `EEPROM` with the two file names
 of the set you picked.
 
-Check the downloads against the table of your set:
+Check the files against the table of your set:
 
 ```sh
 sha256sum FIRMWARE EEPROM

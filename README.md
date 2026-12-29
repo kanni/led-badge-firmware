@@ -8,6 +8,11 @@ and keeps its hardware code: the LED matrix, the Bluetooth and USB setup. The
 games, the clock, the menu, the effects and the firmware update over Bluetooth
 are gone. Licence: Apache-2.0, see [LICENSE.md](LICENSE.md).
 
+The chip library in `CH5xx_ble_firmware_library/`, with its two binary
+libraries, is not under Apache-2.0: it is from WCH (Nanjing Qinheng
+Microelectronics) and under WCH's own terms, which allow its use on WCH
+microcontrollers. See the header of each file.
+
 > **This firmware is for two boards only,** both with a CH582M, 44 x 11 LEDs
 > and 2 keys: the USB-C badge with KEY2 next to the USB port (KEY1 on PA1 to
 > GND, LED pin T on PB6), and the first generation with Micro USB (KEY1 on PA1
