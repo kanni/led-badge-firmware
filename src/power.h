@@ -1,17 +1,18 @@
-#ifndef __RESET_H__
-#define __RESET_H__
+#ifndef __POWER_H__
+#define __POWER_H__
 
-#define CHARGE_STT_PIN      GPIO_Pin_0 // PA0
+#include <stdint.h>
 
-static inline void reset_jump()
-{
-	asm volatile("j 0x00");
-}
+void power_init(void);
+void poweroff(void);
+void enter_bootloader(void);
+// 1 if the last enter_bootloader() ended in this firmware again while KEY2
+// was still held, so the bootloader was not reached that way
+int bootloader_missed(void);
+void enter_bootloader_legacy(void);
 
-void power_init();
-void poweroff();
-int batt_raw();
-int charging_status();
-int batt_raw2percent(int r);
+int batt_raw(void);
+int batt_percent(void);
+int charging(void);
 
-#endif /* __RESET_H__ */
+#endif

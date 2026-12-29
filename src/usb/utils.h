@@ -3,6 +3,8 @@
 
 #include "CH58x_common.h"
 
+#define USB_MAX_INTERFACES 4
+
 enum USB_RESPONSE_TYPE {
 	USB_ACK = 0,
 	USB_NO_RESP,

@@ -28,7 +28,7 @@ static bStatus_t read_handler(uint16_t connHandle, gattAttribute_t *pAttr,
 	}
 
 	*pLen = 1;
-	battLv_Val[0] = batt_raw2percent(batt_raw());
+	battLv_Val[0] = batt_percent();
 	tmos_memcpy(p_value, battLv_Val, *pLen);
 
 	return SUCCESS;

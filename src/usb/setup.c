@@ -1,14 +1,15 @@
-#include <stdlib.h>
+#include <string.h>
 #include "../debug.h"
 #include "CH58x_common.h"
 
 #include "utils.h"
 
+// The configuration descriptor is put together here. It is 100 bytes long.
+static uint8_t cfg_desc_buf[128];
 uint8_t *cfg_desc;
 
-// FIXME: here wasting 1KiB of ram
-void (*if_handlers[256])(USB_SETUP_REQ *request);
-void (*ep_handlers[7])();
+void (*if_handlers[USB_MAX_INTERFACES])(USB_SETUP_REQ *request);
+void (*ep_handlers[8])();
 
 /* Configuration Descriptor template */
 USB_CFG_DESCR cfg_static = {
@@ -28,24 +29,19 @@ void cfg_desc_append(void *desc)
 	uint8_t len = ((uint8_t *)desc)[0];
 	if (cfg_desc) // attempting to add a non-Configuration Descriptor
 		cfg_len = ((USB_CFG_DESCR *)cfg_desc)->wTotalLength;
-	uint8_t newlen = cfg_len + len;
-
-	uint8_t *tmp = realloc(cfg_desc, newlen);
-	if (!tmp) {
-		printf("cfg_desc_append: out of memory\n");
+	if (cfg_len + len > sizeof(cfg_desc_buf))
 		return;
-	}
-	cfg_desc = tmp;
+	cfg_desc = cfg_desc_buf;
 
 	memcpy(cfg_desc + cfg_len, desc, len);
 
-	((USB_CFG_DESCR *)cfg_desc)->wTotalLength = newlen;
+	((USB_CFG_DESCR *)cfg_desc)->wTotalLength = cfg_len + len;
 	((USB_CFG_DESCR *)cfg_desc)->bNumInterfaces += ((uint8_t *)desc)[1] == 0x04;
 }
 
 int ep_cb_register(int ep_num, void (*cb)())
 {
-	if (ep_num > 8)
+	if (ep_num > 7)
 		return -1;
 	if (ep_handlers[ep_num]) // already registerd
 		return -1;
@@ -56,6 +52,8 @@ int ep_cb_register(int ep_num, void (*cb)())
 
 int if_cb_register(uint8_t if_num, void (*cb)(USB_SETUP_REQ *request))
 {
+	if (if_num >= USB_MAX_INTERFACES)
+		return -1;
 	if (if_handlers[if_num]) // already registered
 		return -1;
 

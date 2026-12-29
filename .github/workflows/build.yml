@@ -1,8 +1,8 @@
 name: Build firmware
 
-# Builds the firmware for the USB-C badge with 2 buttons and 44 x 11 LEDs whose
-# KEY1 connects PA1 to GND and whose KEY2 (PB22) is next to the USB port.
-# Upstream calls this variant usb-c-gen2-2key-key2-top.
+# Builds the lean firmware for the USB-C badge with 2 buttons and 44 x 11 LEDs
+# whose KEY1 connects PA1 to GND and whose KEY2 (PB22) is next to the USB port.
+# It is the only board this firmware supports, so there are no build flags.
 # A push to main also puts the files under Releases > Latest build.
 # A push to another branch puts them in a prerelease named after the branch.
 on:
@@ -12,8 +12,7 @@ on:
 
 env:
   MRS_TOOLCHAIN: MRS_Toolchain_Linux_x64_V1.92
-  FLAGS: KEY_COUNT=2 LED_T_PB6=1 KEY1_ACTIVE_LOW=1 SWAP_KEYS=1
-  NAME: badgemagic-live-usb-c-gen2-2key-key2-top
+  NAME: led-badge-lean
 
 permissions:
   contents: read
@@ -26,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # The version comes from the tags.
+          fetch-depth: 1
 
       - name: Cache the compiler
         id: cache
@@ -45,7 +44,7 @@ jobs:
       - name: Build
         run: |
           export PREFIX=$PWD/$MRS_TOOLCHAIN/RISC-V_Embedded_GCC/bin/riscv-none-embed-
-          make -j$(nproc) BUILD_DIR=out $FLAGS
+          make -j$(nproc) BUILD_DIR=out
           mkdir dist
           cp out/badgemagic-ch582.bin dist/$NAME.bin
           cp out/badgemagic-ch582.elf dist/$NAME.elf
@@ -68,4 +67,4 @@ jobs:
           gh release delete "$tag" --yes --cleanup-tag || true
           gh release create "$tag" dist/$NAME.bin dist/$NAME.bin.sha256 dist/$NAME.elf \
             --target "$GITHUB_SHA" --prerelease --title "$title" \
-            --notes "USB-C badge with 2 buttons, 44 x 11 LEDs, CH582M, KEY2 next to the USB port. Built from $GITHUB_REF_NAME, commit $(git rev-parse --short HEAD), with \`make $FLAGS\`. $(stat -c %s dist/$NAME.bin) bytes, sha256 $(cut -d' ' -f1 dist/$NAME.bin.sha256)."
+            --notes "USB-C badge with 2 buttons, 44 x 11 LEDs, CH582M, KEY2 next to the USB port. Built from $GITHUB_REF_NAME, commit $(git rev-parse --short HEAD), with \`make\`. $(stat -c %s dist/$NAME.bin) bytes, sha256 $(cut -d' ' -f1 dist/$NAME.bin.sha256)."

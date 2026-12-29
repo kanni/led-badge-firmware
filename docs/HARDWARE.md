@@ -1,0 +1,50 @@
+# The board
+
+USB-C badge, 44 x 11 LEDs, CH582M, 2 keys. Chip UID of the development badge:
+`CE-86-25-5A-04-DC-F7-BC`, bootloader `02.40`.
+
+Each fact says where it comes from: **badge** (seen on the development badge),
+**source** (taken from the FOSSASIA firmware or the vendor library, not yet
+checked on the badge by this firmware).
+
+## Pins
+
+| Function | Pin | Notes | From |
+|---|---|---|---|
+| KEY1 | PA1 | low when pressed, internal pull-up. Wakes the badge from power off. | source, works in the FOSSASIA build with `KEY1_ACTIVE_LOW=1` |
+| KEY2 | PB22 | low when pressed, internal pull-up. Next to the USB port. Also the boot pin of the chip. | source |
+| Charging | PA0 | low while the battery charges, internal pull-up | source |
+| Battery voltage | PA5, ADC channel 1 | through a 182k / 100k divider, 2.1 V full scale | source |
+| LED pins A .. W | PA15 PB18 PB0 PB7 PA12 PA10 PA11 PB9 PB8 PB15 PB14 PB13 PB12 PB5 PA4 PB3 PB4 PB2 PB1 **PB6** PB21 PB20 PB19 | T is PB6 on this board, PB23 on other second generation boards | source, works in the FOSSASIA build with `LED_T_PB6=1` |
+
+## Display
+
+23 pins drive 22 x 22 LEDs charlieplexed, of which 44 x 11 exist. One pin is
+driven high and feeds one pair of columns (22 LEDs); each lit LED of the pair
+is sunk by one of the other 22 pins. The first LEDs of column 0 and 1 are
+swapped on the board. See `src/leddrv.c`. (source)
+
+## Memory
+
+| Range | Size | |
+|---|---|---|
+| `0x00000` - `0x6FFFF` | 448 KiB | program flash |
+| `0x70000` - `0x77FFF` | 32 KiB | data flash, erased in pages of 256 bytes |
+| `0x78000` - `0x7DFFF` | 24 KiB | ISP bootloader |
+| `0x20000000` - `0x20007FFF` | 32 KiB | RAM |
+
+## Getting into the bootloader
+
+The bootloader stays in flashing mode (USB `4348:55e0`, about 10 seconds)
+when it runs while PB22 is low. It does not run after a plain software reset
+(`SYS_ResetExecute`): that starts the firmware again. (source: register
+description of `RB_BOOT_LOADER`)
+
+The FOSSASIA firmware jumps to address 0 when KEY2 is held. That restarts the
+firmware with its interrupts still running; from the source, it then ends in
+the vendor's `HardFault_Handler`, which resets the chip with
+`R16_INT32K_TUNE = 0xFFFF` first, described there as a reset of the power-on
+kind. This firmware runs that sequence on purpose (`enter_bootloader()` in
+`src/power.c`), from the key interrupt.
+
+Result on the badge: *to be filled in after the first test.*

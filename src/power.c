@@ -1,80 +1,111 @@
-#include <CH58x_common.h>
-
+/*
+ * Battery, charging, power off and the way into the ISP bootloader.
+ * Based on the FOSSASIA Badge Magic firmware, Apache-2.0. See LICENSE.md.
+ */
+#include "hw.h"
 #include "power.h"
-#include "button.h"
-#include "debug.h"
 
-void poweroff()
+#define KEEP_BOOT_TRIED 0xB7
+
+static uint8_t boot_missed;
+
+void power_init(void)
 {
+	// Was the bootloader asked for just before this start? Then it should
+	// have run and kept the badge in flashing mode while KEY2 was down.
+	GPIOB_ModeCfg(KEY2_PIN, GPIO_ModeIN_PU);
+	if (R8_GLOB_RESET_KEEP == KEEP_BOOT_TRIED) {
+		R8_GLOB_RESET_KEEP = 0;
+		DelayMs(2);
+		boot_missed = key2_down();
+	}
+
+	Calibration_LSI(Level_128);
+	GPIOA_ModeCfg(CHARGE_PIN, GPIO_ModeIN_PU);
+	GPIOA_ModeCfg(BATT_PIN, GPIO_ModeIN_Floating);
+	ADC_ExtSingleChSampInit(SampleFreq_3_2, ADC_PGA_0);
+	ADC_DataCalib_Rough();
+	ADC_ChannelCfg(BATT_ADC_CH);
+}
+
+int bootloader_missed(void)
+{
+	return boot_missed;
+}
+
+/*
+ * Restarts the chip in a way that runs the ISP bootloader. The bootloader
+ * stays in flashing mode while PB22 (KEY2) is low, which it is: this is
+ * called while KEY2 is held.
+ *
+ * A plain software reset starts the firmware again without the bootloader.
+ * This is the sequence of the vendor's HardFault_Handler, whose reset counts
+ * as a power-on reset. The FOSSASIA firmware reached the same handler by
+ * jumping to address 0 and crashing on the way.
+ */
+__HIGH_CODE
+void enter_bootloader(void)
+{
+	uint32_t irq;
+	SYS_DisableAllIrq(&irq);
+	R8_GLOB_RESET_KEEP = KEEP_BOOT_TRIED;
+
+	FLASH_ROM_SW_RESET();
+	sys_safe_access_enable();
+	R16_INT32K_TUNE = 0xFFFF;
+	sys_safe_access_enable();
+	R8_RST_WDOG_CTRL |= RB_SOFTWARE_RESET;
+	sys_safe_access_disable();
+	while (1);
+}
+
+// What the FOSSASIA firmware did. Only used if enter_bootloader() missed.
+void enter_bootloader_legacy(void)
+{
+	asm volatile("j 0x00");
+}
+
+void poweroff(void)
+{
+	PFIC_DisableIRQ(TMR0_IRQn);
+	PFIC_DisableIRQ(TMR3_IRQn);
+	PFIC_DisableIRQ(USB_IRQn);
+
 	// Stop wasting energy
 	GPIOA_ModeCfg(GPIO_Pin_All, GPIO_ModeIN_Floating);
 	GPIOB_ModeCfg(GPIO_Pin_All, GPIO_ModeIN_Floating);
 
-	// Configure wake-up
-	GPIOA_ModeCfg(KEY1_PIN, KEY1_PULL_MODE);
-	GPIOA_ITModeCfg(KEY1_PIN, KEY1_WAKE_EDGE);
-	GPIOA_ModeCfg(CHARGE_STT_PIN, GPIO_ModeIN_PU);
-	GPIOA_ITModeCfg(CHARGE_STT_PIN, GPIO_ITMode_FallEdge);
+	// Wake up, which is a reset, on KEY1 or when the charger is plugged in
+	GPIOA_ModeCfg(KEY1_PIN, GPIO_ModeIN_PU);
+	GPIOA_ITModeCfg(KEY1_PIN, GPIO_ITMode_FallEdge);
+	GPIOA_ModeCfg(CHARGE_PIN, GPIO_ModeIN_PU);
+	GPIOA_ITModeCfg(CHARGE_PIN, GPIO_ITMode_FallEdge);
 	PFIC_EnableIRQ(GPIO_A_IRQn);
 	PWR_PeriphWakeUpCfg(ENABLE, RB_SLP_GPIO_WAKE, Long_Delay);
 
-	/* Good bye */
 	LowPower_Shutdown(0);
 }
 
-void power_init()
+int batt_raw(void)
 {
-	Calibration_LSI(Level_128);
-	GPIOA_ModeCfg(GPIO_Pin_5, GPIO_ModeIN_Floating);
-	ADC_ExtSingleChSampInit(SampleFreq_3_2, ADC_PGA_0);
-
-	int16_t adc_calib = ADC_DataCalib_Rough();
-	PRINT("RoughCalib_Value = %d \n", adc_calib);
-
-	ADC_ChannelCfg(1);
+	int sum = 0;
+	for (int i = 0; i < 20; i++)
+		sum += ADC_ExcutSingleConver();
+	return sum / 20;
 }
 
-int batt_raw()
+int charging(void)
 {
-	int ret = 0;
-
-	PRINT("ADC reading: \n");
-	uint16_t buf[20];
-	for(int i = 0; i < 20; i++) {
-		uint16_t adc = ADC_ExcutSingleConver();
-		ret += adc;
-		PRINT("%d \n", adc);
-	}
-
-	return ret / 20;
+	return GPIOA_ReadPortPin(CHARGE_PIN) == 0;
 }
 
-int charging_status()
+/*
+ * 12 bit ADC, 2.1 V full scale, battery behind a 182k/100k divider:
+ * 3.3 V is raw 2282 (0 %), 4.2 V is raw 2905 (100 %).
+ * Negative when no battery is connected.
+ */
+int batt_percent(void)
 {
-	GPIOA_ModeCfg(CHARGE_STT_PIN, GPIO_ModeIN_PU);
-	return GPIOA_ReadPortPin(CHARGE_STT_PIN) == 0;
-}
-
-#define ZERO_PERCENT_THRES      (3.3)
-#define _100_PERCENT_THRES      (4.2)
-#define ADC_MAX_VAL             (4096.0) // 12 bit
-#define ADC_MAX_VOLT            (2.1)   // Volt
-#define R1                      (182.0) // kOhm
-#define R2                      (100.0) // kOhm
-#define PERCENT_RANGE           (_100_PERCENT_THRES - ZERO_PERCENT_THRES)
-#define VOLT_DIV(v)             ((v) / (R1 + R2) * R2) // Voltage divider
-#define VOLT_DIV_INV(v)         ((v) / R2 * (R1 + R2)) // .. Inverse
-#define ADC2VOLT(raw)           ((raw) / ADC_MAX_VAL * ADC_MAX_VOLT)
-#define VOLT2ADC(volt)          ((volt) / ADC_MAX_VOLT * ADC_MAX_VAL)
-
-int batt_raw2percent(int r)
-{
-	float vadc = ADC2VOLT(r);
-	float vbat = VOLT_DIV_INV(vadc);
-	float strip = vbat - ZERO_PERCENT_THRES;
-	if (strip < PERCENT_RANGE) {
-		// Negative values meaning the battery is not connected or died
-		return (int)(strip / PERCENT_RANGE * 100.0);
-	}
-	return 100;
+	int p = (batt_raw() - 2282) * 100 / (2905 - 2282);
+	return p > 100 ? 100 : p;
 }

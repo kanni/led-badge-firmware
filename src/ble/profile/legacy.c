@@ -1,6 +1,7 @@
 #include "utils.h"
 
-#include "../../legacyctrl.h"
+#include "../../legacy.h"
+#include "../../store.h"
 
 static const uint16_t ServiceUUID = 0xFEE0;
 static const gattAttrType_t service = {2, (uint8_t *)&ServiceUUID};
@@ -25,10 +26,10 @@ static bStatus_t write_handler(uint16 connHandle, gattAttribute_t *pAttr,
 
 	uint16_t uuid = BUILD_UINT16(pAttr->type.uuid[0], pAttr->type.uuid[1]);
 	if(uuid == RxCharUUID) {
-		if (legacy_ble_rx(pValue, len)) {
-			return ATT_ERR_UNLIKELY;
-		}
-		return SUCCESS;
+		flash_lock();
+		int r = len == sizeof(RxCharVal) ? legacy_rx(pValue, len) : -1;
+		flash_unlock();
+		return r ? ATT_ERR_UNLIKELY : SUCCESS;
 	}
 	return ATT_ERR_ATTR_NOT_FOUND;
 }

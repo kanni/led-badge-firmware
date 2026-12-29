@@ -3,7 +3,8 @@
 #include "CH583SFR.h"
 
 #include "../../power.h"
-#include "../../ngctrl.h"
+#include "../../app.h"
+#include "../profile.h"
 #include "../../debug.h"
 
 static const uint16_t ServiceUUID = 0xF055;
@@ -53,7 +54,11 @@ static bStatus_t write_handler(uint16 connHandle, gattAttribute_t *pAttr,
 	}
 
 	if (uuid == RxCharUUID) {
-		return ng_parse(pValue, len);
+		if (len < 1)
+			return bleInvalidRange;
+		uint8_t ret = app_command(pValue, len);
+		ng_notify(&ret, 1); // result for the app
+		return SUCCESS;
 	}
 
 	return ATT_ERR_ATTR_NOT_FOUND;

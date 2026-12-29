@@ -53,30 +53,16 @@ static uint16_t product_info[] = {
 	'M', 'a', 'g', 'i', 'c'
 };
 
+// "lean " and the 7 digits of the commit the firmware was built from, then
+// '+' if the sources had changes that were not committed
 static uint16_t serial_number[] = {
-#ifndef HARDWARE_REV1
-	4 +
-#endif
-	(12 + sizeof(VERSION_ABBR) - 1) * 2 | /* bLength */
+	(1 + 5 + 8) * 2 | /* bLength */
 	0x03 << 8, /* bDescriptorType */
 
 	/* bString */
-	'B', 'M', '1', '1', '4', '4', 
-#ifndef HARDWARE_REV1
-	'-', 'C',
-#endif
-	' ',
-	'f', 'w', ':',' ',
-	/* vX.Y */
-	VERSION[0],
-	VERSION[1],
-	VERSION[2],
-	VERSION[3],
-	VERSION[4],
-	VERSION[5],
-	VERSION[6],
-	VERSION[7],
-	VERSION[8]
+	'l', 'e', 'a', 'n', ' ',
+	VERSION[0], VERSION[1], VERSION[2], VERSION[3],
+	VERSION[4], VERSION[5], VERSION[6], VERSION[7]
 };
 
 static void desc_dev(USB_SETUP_REQ *request)
