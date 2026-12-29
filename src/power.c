@@ -8,14 +8,16 @@
 #define KEEP_BOOT_TRIED 0xB7
 
 static uint8_t boot_missed;
+uint8_t reset_keep; // what the last run left in R8_GLOB_RESET_KEEP
 
 void power_init(void)
 {
 	// Was the bootloader asked for just before this start? Then it should
 	// have run and kept the badge in flashing mode while KEY2 was down.
 	GPIOB_ModeCfg(KEY2_PIN, GPIO_ModeIN_PU);
-	if (R8_GLOB_RESET_KEEP == KEEP_BOOT_TRIED) {
-		R8_GLOB_RESET_KEEP = 0;
+	reset_keep = R8_GLOB_RESET_KEEP;
+	R8_GLOB_RESET_KEEP = 0;
+	if (reset_keep == KEEP_BOOT_TRIED) {
 		DelayMs(2);
 		boot_missed = key2_down();
 	}
@@ -65,25 +67,51 @@ void enter_bootloader_legacy(void)
 	asm volatile("j 0x00");
 }
 
-void poweroff(void)
+#define KEEP_WOKE_BY_IRQ 0xA1
+
+/*
+ * Everything up to the shutdown itself. No interrupt may come in between:
+ * the wake-up registers only take a write for a few cycles after their
+ * unlock sequence, and an interrupt at the wrong moment makes the write
+ * miss, without any sign of it.
+ */
+void poweroff_prepare(void)
 {
-	PFIC_DisableIRQ(TMR0_IRQn);
-	PFIC_DisableIRQ(TMR3_IRQn);
-	PFIC_DisableIRQ(USB_IRQn);
+	uint32_t irq;
+	SYS_DisableAllIrq(&irq);
 
 	// Stop wasting energy
 	GPIOA_ModeCfg(GPIO_Pin_All, GPIO_ModeIN_Floating);
 	GPIOB_ModeCfg(GPIO_Pin_All, GPIO_ModeIN_Floating);
 
-	// Wake up, which is a reset, on KEY1 or when the charger is plugged in
+	// Wake up on KEY1 or when the charger is plugged in
 	GPIOA_ModeCfg(KEY1_PIN, GPIO_ModeIN_PU);
 	GPIOA_ITModeCfg(KEY1_PIN, GPIO_ITMode_FallEdge);
 	GPIOA_ModeCfg(CHARGE_PIN, GPIO_ModeIN_PU);
 	GPIOA_ITModeCfg(CHARGE_PIN, GPIO_ITMode_FallEdge);
-	PFIC_EnableIRQ(GPIO_A_IRQn);
 	PWR_PeriphWakeUpCfg(ENABLE, RB_SLP_GPIO_WAKE, Long_Delay);
+	PFIC_EnableIRQ(GPIO_A_IRQn);
+}
 
+void poweroff(void)
+{
+	poweroff_prepare();
 	LowPower_Shutdown(0);
+}
+
+/*
+ * Waking up from the shutdown is a reset. Should the chip ever come back
+ * without one, this starts the firmware again instead of the default
+ * handler, which loops forever.
+ */
+__INTERRUPT
+__HIGH_CODE
+void GPIOA_IRQHandler(void)
+{
+	R16_PA_INT_IF = R16_PA_INT_IF;
+	R8_GLOB_RESET_KEEP = KEEP_WOKE_BY_IRQ;
+	SYS_ResetExecute();
+	while (1);
 }
 
 int batt_raw(void)

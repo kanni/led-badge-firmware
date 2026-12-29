@@ -268,6 +268,7 @@ static void console(uint8_t cmd)
 		p = put_u(p, " batt=", batt_raw());
 		p = put_u(p, " chg=", charging());
 		p = put_u(p, " rst=", R8_RESET_STATUS & RB_RESET_FLAG);
+		p = put_u(p, " keep=", reset_keep);
 		p = put_u(p, " bootmiss=", bootloader_missed());
 		p = put_u(p, " ramfree=", stack_free());
 		break;
@@ -280,8 +281,35 @@ static void console(uint8_t cmd)
 		p = put_u(p, "mapped=", !memcmp(a, (void *)0x70000, sizeof(a)));
 		break;
 	}
+	case 'p': {
+		// Sets up the wake-up as for power off, shows what the registers
+		// took and how KEY1 comes through, then restarts
+		poweroff_prepare();
+		PFIC_DisableIRQ(GPIO_A_IRQn);
+		PFIC_EnableIRQ(USB_IRQn);
+		p = put_u(p, "wake_ctrl=", R8_SLP_WAKE_CTRL);
+		p = put_u(p, " power_ctrl=", R8_SLP_POWER_CTRL);
+		p = put_u(p, " int_en=", R16_PA_INT_EN);
+		p = put_u(p, " int_mode=", R16_PA_INT_MODE);
+		p = put_u(p, " pa_out=", R32_PA_OUT & 3);
+		p = put_u(p, " pa_pu=", R32_PA_PU & 3);
+		p = put_u(p, " pa_in=", R32_PA_PIN & 3);
+		p = put_u(p, " int_if=", R16_PA_INT_IF);
+		p = put_s(p, "\r\n");
+		cdc_tx_poll((uint8_t *)line, p - line, 50);
+		// 5 seconds to press KEY1
+		for (int i = 0; i < 10; i++) {
+			DelayMs(500);
+			p = put_u(line, "pa_in=", R32_PA_PIN & 3);
+			p = put_u(p, " int_if=", R16_PA_INT_IF);
+			p = put_s(p, "\r\n");
+			cdc_tx_poll((uint8_t *)line, p - line, 50);
+		}
+		SYS_ResetExecute();
+		break;
+	}
 	default:
-		p = put_s(p, "s: status, m: test memory mapped data flash");
+		p = put_s(p, "s: status, m: test memory mapped data flash, p: test wake-up");
 	}
 	p = put_s(p, "\r\n");
 	cdc_tx_poll((uint8_t *)line, p - line, 50);
