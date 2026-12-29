@@ -24,7 +24,8 @@
 #define SLOT_CNT    (FREQ_SYS / (REFRESH_HZ * SCAN_PAIRS)) // timer counts
 #define INLINE_MAX  250        // states shorter than this are waited out
 #define DARK_MIN    300        // a dark rest shorter than this is skipped
-#define STATE_MIN   24         // the port write itself takes about this long
+#define STATE_MIN   6          // shortest state, see write_two()
+#define FAST_MAX    48         // states shorter than this go through it
 #define CLOCK_MASK  0x03FFFFFF // the timers have 26 bits
 #define US          (FREQ_SYS / 1000000)
 
@@ -267,6 +268,51 @@ static __attribute__((noinline)) void write_state(const scan_state_t *s,
 	R32_PB_DIR = base->dir_b | b;
 }
 
+/*
+ * For the shortest states, of a few counts: writes state s and, spins
+ * loops later, the state after it. Everything is worked out before the first
+ * write, so that nothing but the loop lies between the two.
+ * Both must drive their pins alike, which states this short do: the darkest
+ * LEDs of a pair go off and the rest stays as it is.
+ */
+__HIGH_CODE
+static __attribute__((noinline)) void write_two(const scan_state_t *s,
+			const base_t *base, uint32_t spins)
+{
+	uint32_t a0 = base->dir_a | (s[0].dir_a & ~SCAN_STRONG);
+	uint32_t b0 = base->dir_b | s[0].dir_b;
+	uint32_t a1 = base->dir_a | (s[1].dir_a & ~SCAN_STRONG);
+	uint32_t b1 = base->dir_b | s[1].dir_b;
+	uint32_t da = base->drv_a, db = base->drv_b;
+	if (s[0].dir_a & SCAN_STRONG) {
+		da |= s[0].dir_a & ~SCAN_STRONG;
+		db |= s[0].dir_b;
+	}
+	volatile uint32_t *pa = &R32_PA_DIR, *pb = &R32_PB_DIR;
+
+	R32_PA_PD_DRV = da;
+	R32_PB_PD_DRV = db;
+	*pa = a0;
+	*pb = b0;
+	while (spins--)
+		__asm__ volatile("nop");
+	*pa = a1;
+	*pb = b1;
+	// The pins that went off must not keep a pull-down
+	if (s[1].dir_a & SCAN_STRONG) {
+		R32_PA_PD_DRV = base->drv_a | (s[1].dir_a & ~SCAN_STRONG);
+		R32_PB_PD_DRV = base->drv_b | s[1].dir_b;
+	} else {
+		R32_PA_PD_DRV = base->drv_a;
+		R32_PB_PD_DRV = base->drv_b;
+	}
+}
+
+// One spin of write_two() takes about this many counts, and the two writes
+// are this far apart without any
+#define SPIN_CNT    5
+#define SPIN_BASE   6
+
 __INTERRUPT
 __HIGH_CODE
 void TMR0_IRQHandler(void)
@@ -278,7 +324,7 @@ void TMR0_IRQHandler(void)
 	static uint32_t last_time;
 
 	uint32_t wait = R32_TMR0_COUNT; // how late this interrupt is
-	uint32_t start;                 // when the ports were written
+	uint32_t start = 0;             // when the ports were written
 	base_t base = {
 		R32_PA_DIR & ~scan_mask_a, R32_PB_DIR & ~scan_mask_b,
 		R32_PA_PD_DRV & ~scan_mask_a, R32_PB_PD_DRV & ~scan_mask_b,
@@ -286,15 +332,13 @@ void TMR0_IRQHandler(void)
 
 	restart_timer(CLOCK_MASK);
 
+	int written = 0;    // the ports are in state st already
+	int by_timer = 0;   // st is the first state after one the timer ended
 	if (st) {
 		// The state that was timed by the interrupt is over
 		used += st->dt;
 		st++;
-		if (st->dt) {
-			write_state(st, &base);
-			start = R32_TMR0_COUNT;
-			lag = wait + start;
-		}
+		by_timer = 1;
 	}
 
 	for (;;) {
@@ -335,8 +379,10 @@ void TMR0_IRQHandler(void)
 
 			st = tabs[front][pair];
 			used = 0;
+			written = 0;
 			if (st->dt) {
-				// The pin of this pair goes high, then the LEDs on
+				// The pin of this pair goes high. The first state
+				// then makes it an output and puts the LEDs on.
 				uint32_t out_a = R32_PA_OUT & ~scan_mask_a;
 				uint32_t out_b = R32_PB_OUT & ~scan_mask_b;
 				if (disp_discharge) {
@@ -350,20 +396,42 @@ void TMR0_IRQHandler(void)
 				}
 				R32_PA_OUT = out_a | scan_high_a[pair];
 				R32_PB_OUT = out_b | scan_high_b[pair];
-				write_state(st, &base);
-				start = R32_TMR0_COUNT;
 			}
 		}
 
-		// States too short for an interrupt of their own
-		while (st->dt && st->dt < INLINE_MAX) {
-			start += st->dt;
+		while (st->dt) {
+			uint32_t dt = st->dt;
+
+			if (!written && dt < FAST_MAX) {
+				// Too short even for the counter: written
+				// together with the state after it
+				write_two(st, &base, dt > SPIN_BASE ?
+						(dt - SPIN_BASE) / SPIN_CNT : 0);
+				start = R32_TMR0_COUNT;
+				used += dt;
+				st++;
+				written = 1;
+				by_timer = 0;
+				continue;
+			}
+			if (!written) {
+				write_state(st, &base);
+				start = R32_TMR0_COUNT;
+				if (by_timer)
+					lag = wait + start;
+				written = 1;
+				by_timer = 0;
+			}
+			if (dt >= INLINE_MAX)
+				break; // long enough for an interrupt of its own
+
+			// Waited out here, on the counter
+			start += dt;
 			while (R32_TMR0_COUNT < start)
 				;
-			used += st->dt;
+			used += dt;
 			st++;
-			if (st->dt)
-				write_state(st, &base);
+			written = 0;
 		}
 
 		if (st->dt) {
