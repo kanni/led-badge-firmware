@@ -814,14 +814,21 @@ int main()
 
 	PFIC->SCTLR &= ~(1 << 2); // wfi is a nap, not the deep sleep
 	while (1) {
-		// The display interrupt wakes the processor 5500 times a second
-		// and more. Without a connection, looking for work every 8th
-		// time is plenty: 1.5 ms.
-		static uint8_t skip;
-		if (bt_on || !(++skip & 7))
+		// With Bluetooth on, the main loop spins as it always did. With
+		// the processor stopped between interrupts, connections from a
+		// computer came up one time in three and uploads were a third
+		// slower; why is not known.
+		if (bt_on) {
 			TMOS_SystemProcess();
-		// Nothing to do until the next interrupt: stop the processor.
-		// The display interrupt alone comes every 182 us at the latest.
+			continue;
+		}
+
+		// Without it, the processor stops until the next interrupt. The
+		// display interrupt alone wakes it 5500 times a second and more;
+		// looking for work every 8th time is plenty: 1.5 ms.
+		static uint8_t skip;
+		if (!(++skip & 7))
+			TMOS_SystemProcess();
 		uint32_t t = R32_TMR1_COUNT;
 		__WFI();
 		__nop();
