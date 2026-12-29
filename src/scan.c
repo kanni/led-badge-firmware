@@ -9,8 +9,20 @@
  * LED is lit by driving its pin low. On the board the first LEDs of column 0
  * and of column 1 are swapped.
  *
- * Taken from the FOSSASIA Badge Magic firmware (leddrv.c), Apache-2.0. The
- * test in test/test_scan.c compares the two.
+ * There are no resistors. The current of all LEDs of a pair comes through
+ * the one pin that feeds it, so the more of them are lit, the less each one
+ * gets: on the badge a lone LED is many times brighter than one of 22.
+ *
+ * Levels of brightness therefore work like this. All LEDs of a pair go on
+ * together at the start of its slot. Each one goes off when it has given
+ * its light, the darkest first. While n LEDs are lit, the time that is
+ * needed for a certain amount of light is taken as proportional to
+ * n + share: with the share at 1 (16 sixteenths) an LED on its own gets a
+ * twelfth of the time of one among 22, and both end up equally bright.
+ * A larger share evens out less.
+ *
+ * Pin order taken from the FOSSASIA Badge Magic firmware (leddrv.c),
+ * Apache-2.0. The test in test/test_scan.c compares the two.
  */
 #include "scan.h"
 
@@ -48,35 +60,55 @@ const uint32_t scan_high_b[SCAN_PAIRS] = {
 	BIT_B(PB(20)),
 };
 
-uint8_t scan_drive = DRIVE_BY_COUNT;
-
-void scan_build(const uint16_t *cols, scan_slot_t *slots)
+void scan_build_pair(int p, const uint8_t *levels, scan_state_t *states,
+			const scan_cfg_t *cfg)
 {
-	for (int p = 0; p < SCAN_PAIRS; p++) {
-		uint16_t c0 = cols[2 * p], c1 = cols[2 * p + 1];
-		uint32_t a = scan_high_a[p], b = scan_high_b[p];
-		int lit = 0;
+	uint32_t mask_a[SCAN_LEVELS] = { 0 }, mask_b[SCAN_LEVELS] = { 0 };
+	uint8_t count[SCAN_LEVELS] = { 0 };
+	uint32_t on_a = 0, on_b = 0;
+	int lit = 0;
 
-		if (p == 0) { // the two swapped LEDs
-			uint16_t t = (c0 ^ c1) & 1;
-			c0 ^= t;
-			c1 ^= t;
-		}
-
-		for (int j = 0; j < 22; j++) {
-			if (!((j & 1 ? c1 : c0) >> (j >> 1) & 1))
-				continue;
-			uint8_t pin = pins[j < p ? j : j + 1];
-			a |= BIT_A(pin);
-			b |= BIT_B(pin);
-			lit++;
-		}
-
-		slots[p].dir_a = a;
-		slots[p].dir_b = b;
-		// More than 5 LEDs: as in the FOSSASIA firmware
-		int strong = scan_drive == DRIVE_BY_COUNT ? lit > 5
-					: scan_drive == DRIVE_STRONG;
-		slots[p].strong = strong ? 0xFFFFFFFF : 0;
+	for (int j = 0; j < SCAN_LEDS; j++) {
+		// the two swapped LEDs
+		int level = levels[p == 0 && j < 2 ? j ^ 1 : j] & (SCAN_LEVELS - 1);
+		if (!level)
+			continue;
+		uint8_t pin = pins[j < p ? j : j + 1];
+		mask_a[level] |= BIT_A(pin);
+		mask_b[level] |= BIT_B(pin);
+		count[level]++;
+		on_a |= BIT_A(pin);
+		on_b |= BIT_B(pin);
+		lit++;
 	}
+
+	uint32_t light = 0;
+	for (int level = 1; level < SCAN_LEVELS; level++) {
+		if (!count[level])
+			continue;
+
+		// Until the LEDs of this level have their light
+		uint32_t dt = (cfg->light[level] - light) * cfg->slot / 1024;
+		if (cfg->share != 0xFFFF)
+			dt = dt * (lit * 16 + cfg->share)
+						/ (SCAN_LEDS * 16 + cfg->share);
+		if (dt < cfg->min_dt)
+			dt = cfg->min_dt;
+		light = cfg->light[level];
+
+		// More than 5 LEDs: as in the FOSSASIA firmware
+		int strong = cfg->drive == DRIVE_BY_COUNT ? lit > 5
+					: cfg->drive == DRIVE_STRONG;
+		states->dir_a = on_a | scan_high_a[p] | (strong ? SCAN_STRONG : 0);
+		states->dir_b = on_b | scan_high_b[p];
+		states->dt = dt;
+		states++;
+
+		on_a &= ~mask_a[level];
+		on_b &= ~mask_b[level];
+		lit -= count[level];
+	}
+	states->dir_a = 0;
+	states->dir_b = 0;
+	states->dt = 0;
 }

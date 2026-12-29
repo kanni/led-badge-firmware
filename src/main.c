@@ -172,7 +172,7 @@ static void draw_test(void)
 	int p = test_pattern;
 	int load_on = p < 4 || p > 5 || !(ui_step & 1);
 
-	memset(fbp, 0, sizeof(fbp));
+	memset(fbl, 0, sizeof(fbl));
 	for (int c = 0; c < LED_COLS; c++) {
 		int step = c * 16 / LED_COLS;
 		for (int r = 0; r < LED_ROWS; r++) {
@@ -400,17 +400,25 @@ static void console(uint8_t cmd)
 		break;
 	case 'l': // curve from level to time lit
 		disp_set_curve(console_arg);
+		if (screen == SCR_TEST)
+			show(SCR_TEST);
 		p = put_u(p, "curve ", console_arg);
 		break;
 	case 'c': // 1: discharge the LED lines between two pairs
 		disp_discharge = console_arg;
 		p = put_u(p, "discharge ", console_arg);
 		break;
-	case 'd': // 0: 20 mA drive above 5 LEDs, 1: always, 2: never
-		scan_drive = console_arg;
+	case 'k': // 0: lone LEDs as bright as they get ... 8: fully held back
+		disp_set_share(console_arg);
 		if (screen == SCR_TEST)
 			show(SCR_TEST);
-		p = put_u(p, "drive ", scan_drive);
+		p = put_u(p, "share ", console_arg);
+		break;
+	case 'd': // 0: 20 mA drive above 5 LEDs, 1: always, 2: never
+		disp_set_drive(console_arg);
+		if (screen == SCR_TEST)
+			show(SCR_TEST);
+		p = put_u(p, "drive ", console_arg);
 		break;
 	case 'q': // 1: the display interrupt may interrupt the others
 		irq_priorities(console_arg);
@@ -457,7 +465,7 @@ static void console(uint8_t cmd)
 		break;
 	}
 	default:
-		p = put_s(p, "s r gN uN lN cN dN qN x m p");
+		p = put_s(p, "s r gN uN lN kN cN dN qN x m p");
 	}
 	p = put_s(p, "\r\n");
 	cdc_tx_poll((uint8_t *)line, p - line, 50);
@@ -490,6 +498,7 @@ static void handle_keys(uint8_t keys)
 	if (keys & KEY1_LONG) {
 		brightness = (brightness + 1) % BRIGHTNESS_LEVELS;
 		disp_set_brightness(brightness);
+		disp_refresh();
 		flash_lock();
 		settings_save_brightness(brightness);
 		flash_unlock();
