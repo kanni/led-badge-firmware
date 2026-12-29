@@ -17,6 +17,39 @@ checked on the badge by this firmware).
 | Battery voltage | PA5, ADC channel 1 | through a 182k / 100k divider, 2.1 V full scale | source |
 | LED pins A .. W | PA15 PB18 PB0 PB7 PA12 PA10 PA11 PB9 PB8 PB15 PB14 PB13 PB12 PB5 PA4 PB3 PB4 PB2 PB1 **PB6** PB21 PB20 PB19 | T is PB6 on this board, PB23 on other second generation boards | source, works in the FOSSASIA build with `LED_T_PB6=1` |
 
+### The Micro USB board (`make BOARD=micro-usb`)
+
+The first generation of the badge. Seen on one badge, chip UID
+`1C-7B-BE-26-3B-38-15-DA`, bootloader `02.40`, 2 keys, no reset button.
+
+| | USB-C board | Micro USB board |
+|---|---|---|
+| LED pin T | PB6 | PB23 |
+| KEY1 on PA1 | to GND, pull-up, wakes on the falling edge | to VCC, pull-down, wakes on the rising edge |
+| KEY2 on PB22 | next to the USB port | next to the USB port, labelled on the board |
+
+The pins are those of the FOSSASIA source (`HARDWARE_REV1`) and of the pin
+table in the original firmware of that badge (23 pairs of port and pin at
+`0x25f88`). With them the checkerboard is complete and both keys work.
+(badge)
+
+**PB23 is also the reset pin of the chip, and `wchisp config reset` switches
+the reset pin on.** The badge is sold with user configuration `0x4FFF0F45`,
+reset pin off. wchisp 0.3.0 leaves `0x450F3F4F` behind, with `CFG_RESET_EN`
+set. Then one row and one pair of columns stay dark and the badge keeps
+dropping off USB once the display runs. (badge) `wchisp config set` is not
+implemented. Writing `0x450F3F47` with the bootloader's command `A8` (mask
+7, 12 bytes: `ffffffff ffffffff 47 3f 0f 45`) cured it. (badge)
+
+With the reset pin off, KEY2 held for 3 seconds enters the bootloader and
+the firmware comes back by itself when the bootloader ends. (badge) Before
+that, with user configuration `0x4FFF0F45` and `0x450F3F47`, the firmware
+three times did not come up after the bootloader had ended by itself (dark,
+not on USB) and did come up after `wchisp flash`. Why is **not known**.
+
+The battery reading drops from 3038 to 2780 when the checkerboard is shown.
+(badge)
+
 ## Display
 
 23 pins drive 22 x 22 LEDs charlieplexed, of which 44 x 11 exist. One pin is

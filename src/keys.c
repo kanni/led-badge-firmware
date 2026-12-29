@@ -20,7 +20,7 @@ static void (*on_event)(void);
 
 void keys_init(void)
 {
-	GPIOA_ModeCfg(KEY1_PIN, GPIO_ModeIN_PU);
+	GPIOA_ModeCfg(KEY1_PIN, KEY1_PULL);
 	GPIOB_ModeCfg(KEY2_PIN, GPIO_ModeIN_PU);
 
 	TMR3_TimerInit(FREQ_SYS / SCAN_HZ);

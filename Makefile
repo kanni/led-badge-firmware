@@ -7,8 +7,9 @@ TARGET = badgemagic-ch582
 ######################################
 # building variables
 ######################################
-# This firmware is for one board only: the USB-C badge with 2 keys and
-# 44 x 11 LEDs, KEY1 on PA1, KEY2 on PB22, LED pin T on PB6. See src/hw.h.
+# This firmware is for two boards, both with 2 keys and 44 x 11 LEDs: the
+# USB-C badge (default) and the first generation with Micro USB
+# (make BOARD=micro-usb). See src/hw.h.
 # Uncomment below line to enable debugging
 # DEBUG = 1
 # optimization for size
@@ -133,6 +134,14 @@ endif
 
 CFLAGS += -DVERSION='"$(VERSION)"'
 CFLAGS += -DCLK_OSC32K=2
+
+# make BOARD=micro-usb builds for the first generation board, see src/hw.h.
+# Changing BOARD needs a clean build, or a BUILD_DIR of its own.
+ifeq ($(BOARD), micro-usb)
+CFLAGS += -DBOARD_MICRO_USB=1
+else ifneq ($(BOARD),)
+$(error unknown BOARD '$(BOARD)')
+endif
 
 # Generate dependency information
 CFLAGS += -MMD -MP

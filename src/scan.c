@@ -30,10 +30,17 @@
 #define PB(n) (32 + (n))
 #define LED_PINS 23
 
+// Pin T is the one LED pin that differs between the boards, see src/hw.h
+#ifdef BOARD_MICRO_USB
+#define PIN_T PB(23)
+#else
+#define PIN_T PB(6)
+#endif
+
 static const uint8_t pins[LED_PINS] = {
 	PA(15), PB(18), PB(0),  PB(7),  PA(12), PA(10), PA(11), PB(9),  // A - H
 	PB(8),  PB(15), PB(14), PB(13), PB(12), PB(5),  PA(4),  PB(3),  // I - P
-	PB(4),  PB(2),  PB(1),  PB(6),  PB(21), PB(20), PB(19),         // Q - W
+	PB(4),  PB(2),  PB(1),  PIN_T,  PB(21), PB(20), PB(19),         // Q - W
 };
 
 #define BIT_A(p) ((p) < 32 ? 1u << (p) : 0)
@@ -44,7 +51,7 @@ const uint32_t scan_mask_a = BIT_A(PA(15)) | BIT_A(PA(12)) | BIT_A(PA(10))
 const uint32_t scan_mask_b = BIT_B(PB(18)) | BIT_B(PB(0)) | BIT_B(PB(7))
 			| BIT_B(PB(9)) | BIT_B(PB(8)) | BIT_B(PB(15)) | BIT_B(PB(14))
 			| BIT_B(PB(13)) | BIT_B(PB(12)) | BIT_B(PB(5)) | BIT_B(PB(3))
-			| BIT_B(PB(4)) | BIT_B(PB(2)) | BIT_B(PB(1)) | BIT_B(PB(6))
+			| BIT_B(PB(4)) | BIT_B(PB(2)) | BIT_B(PB(1)) | BIT_B(PIN_T)
 			| BIT_B(PB(21)) | BIT_B(PB(20)) | BIT_B(PB(19));
 
 const uint32_t scan_high_a[SCAN_PAIRS] = {
@@ -56,7 +63,7 @@ const uint32_t scan_high_b[SCAN_PAIRS] = {
 	0, BIT_B(PB(18)), BIT_B(PB(0)), BIT_B(PB(7)), 0, 0, 0, BIT_B(PB(9)),
 	BIT_B(PB(8)), BIT_B(PB(15)), BIT_B(PB(14)), BIT_B(PB(13)), BIT_B(PB(12)),
 	BIT_B(PB(5)), 0, BIT_B(PB(3)),
-	BIT_B(PB(4)), BIT_B(PB(2)), BIT_B(PB(1)), BIT_B(PB(6)), BIT_B(PB(21)),
+	BIT_B(PB(4)), BIT_B(PB(2)), BIT_B(PB(1)), BIT_B(PIN_T), BIT_B(PB(21)),
 	BIT_B(PB(20)),
 };
 

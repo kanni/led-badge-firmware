@@ -85,8 +85,8 @@ void poweroff_prepare(void)
 	GPIOB_ModeCfg(GPIO_Pin_All, GPIO_ModeIN_Floating);
 
 	// Wake up on KEY1 or when the charger is plugged in
-	GPIOA_ModeCfg(KEY1_PIN, GPIO_ModeIN_PU);
-	GPIOA_ITModeCfg(KEY1_PIN, GPIO_ITMode_FallEdge);
+	GPIOA_ModeCfg(KEY1_PIN, KEY1_PULL);
+	GPIOA_ITModeCfg(KEY1_PIN, KEY1_EDGE);
 	GPIOA_ModeCfg(CHARGE_PIN, GPIO_ModeIN_PU);
 	GPIOA_ITModeCfg(CHARGE_PIN, GPIO_ITMode_FallEdge);
 	PWR_PeriphWakeUpCfg(ENABLE, RB_SLP_GPIO_WAKE, Long_Delay);

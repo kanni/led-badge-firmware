@@ -1,8 +1,11 @@
 name: Build firmware
 
-# Builds the lean firmware for the USB-C badge with 2 buttons and 44 x 11 LEDs
-# whose KEY1 connects PA1 to GND and whose KEY2 (PB22) is next to the USB port.
-# It is the only board this firmware supports, so there are no build flags.
+# Builds the lean firmware for the two boards it supports, both with 2 buttons,
+# 44 x 11 LEDs and a CH582M:
+#   usb-c      KEY1 connects PA1 to GND, LED pin T on PB6. Plain make.
+#   micro-usb  first generation: KEY1 connects PA1 to VCC, LED pin T on PB23.
+#              make BOARD=micro-usb
+# See docs/HARDWARE.md.
 # A push to main also puts the files under Releases > Latest build.
 # A push to another branch puts them in a prerelease named after the branch.
 on:
@@ -44,11 +47,18 @@ jobs:
       - name: Build
         run: |
           export PREFIX=$PWD/$MRS_TOOLCHAIN/RISC-V_Embedded_GCC/bin/riscv-none-embed-
-          make -j$(nproc) BUILD_DIR=out
           mkdir dist
-          cp out/badgemagic-ch582.bin dist/$NAME.bin
-          cp out/badgemagic-ch582.elf dist/$NAME.elf
-          (cd dist && sha256sum $NAME.bin > $NAME.bin.sha256 && cat $NAME.bin.sha256 && stat -c '%s bytes' $NAME.bin)
+          # Each board in a directory of its own: objects of one must not end
+          # up in the other
+          make -j$(nproc) BUILD_DIR=out/usb-c
+          make -j$(nproc) BUILD_DIR=out/micro-usb BOARD=micro-usb
+          for board in usb-c micro-usb; do
+            cp out/$board/badgemagic-ch582.bin dist/$NAME-$board.bin
+            cp out/$board/badgemagic-ch582.elf dist/$NAME-$board.elf
+            (cd dist && sha256sum $NAME-$board.bin > $NAME-$board.bin.sha256)
+          done
+          cmp -s dist/$NAME-usb-c.bin dist/$NAME-micro-usb.bin && { echo "both boards got the same firmware"; exit 1; }
+          (cd dist && cat *.sha256 && stat -c '%n %s bytes' *.bin)
 
       - uses: actions/upload-artifact@v4
         with:
@@ -65,6 +75,12 @@ jobs:
             tag="preview-${GITHUB_REF_NAME//\//-}"; title="Preview of $GITHUB_REF_NAME"
           fi
           gh release delete "$tag" --yes --cleanup-tag || true
-          gh release create "$tag" dist/$NAME.bin dist/$NAME.bin.sha256 dist/$NAME.elf \
-            --target "$GITHUB_SHA" --prerelease --title "$title" \
-            --notes "USB-C badge with 2 buttons, 44 x 11 LEDs, CH582M, KEY2 next to the USB port. Built from $GITHUB_REF_NAME, commit $(git rev-parse --short HEAD), with \`make\`. $(stat -c %s dist/$NAME.bin) bytes, sha256 $(cut -d' ' -f1 dist/$NAME.bin.sha256)."
+          line() { echo "- \`$NAME-$1.bin\`: $2. $(stat -c %s dist/$NAME-$1.bin) bytes, sha256 $(cut -d' ' -f1 dist/$NAME-$1.bin.sha256)."; }
+          {
+            echo "Lean firmware for the badge with 2 buttons, 44 x 11 LEDs and a CH582M. Built from $GITHUB_REF_NAME, commit $(git rev-parse --short HEAD). **Take the file for your board:** the wrong one leaves a row and two columns dark and one key dead."
+            echo
+            line usb-c "USB-C badge, KEY2 next to the USB port"
+            line micro-usb "first generation with Micro USB. Do not run \`wchisp config reset\` on this board, see docs/HARDWARE.md"
+          } > notes.md
+          gh release create "$tag" dist/*.bin dist/*.sha256 dist/*.elf \
+            --target "$GITHUB_SHA" --prerelease --title "$title" --notes-file notes.md

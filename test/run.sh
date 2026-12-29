@@ -16,3 +16,8 @@ $CC -Itest/stubs -o "$T/test_clips" test/test_clips.c test/fake_flash.c \
 $CC -Wno-unused-function -DLED_T_PB6 -Itest/stubs_led -o "$T/test_scan" \
 	test/test_scan.c test/ref/leddrv.c src/scan.c
 "$T/test_scan"
+
+# The Micro USB board: pin T on PB23, as the FOSSASIA driver has it by default
+$CC -Wno-unused-function -DBOARD_MICRO_USB -Itest/stubs_led -o "$T/test_scan_musb" \
+	test/test_scan.c test/ref/leddrv.c src/scan.c
+"$T/test_scan_musb"

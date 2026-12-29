@@ -8,9 +8,11 @@ and keeps its hardware code: the LED matrix, the Bluetooth and USB setup. The
 games, the clock, the menu, the effects and the firmware update over Bluetooth
 are gone. Licence: Apache-2.0, see [LICENSE.md](LICENSE.md).
 
-> **This firmware is for one board only.** USB-C, CH582M, 44 x 11 LEDs, 2 keys:
-> KEY1 on PA1, KEY2 on PB22 next to the USB port, LED pin T on PB6. On any
-> other badge use the FOSSASIA firmware. See [docs/HARDWARE.md](docs/HARDWARE.md).
+> **This firmware is for two boards only,** both with a CH582M, 44 x 11 LEDs
+> and 2 keys: the USB-C badge with KEY2 next to the USB port (KEY1 on PA1 to
+> GND, LED pin T on PB6), and the first generation with Micro USB (KEY1 on PA1
+> to VCC, LED pin T on PB23). On any other badge use the FOSSASIA firmware.
+> See [docs/HARDWARE.md](docs/HARDWARE.md).
 
 ## Keys
 
@@ -50,13 +52,19 @@ whatever their neighbours show, which on this board takes some doing: see
 ```sh
 # compiler: MRS_Toolchain_Linux_x64_V1.92, RISC-V_Embedded_GCC
 export PREFIX=/path/to/RISC-V_Embedded_GCC/bin/riscv-none-embed-
-make
+make                    # USB-C board
+make BOARD=micro-usb    # Micro USB board; changing BOARD needs make clean first
 # hold KEY2 for 3 seconds, then
 wchisp flash build/badgemagic-ch582.bin
 ```
 
+On the Micro USB board never run `wchisp config reset`: it switches on the
+reset pin of the chip, which is an LED pin there. See
+[docs/HARDWARE.md](docs/HARDWARE.md).
+
 Every push is built by GitHub Actions and published under Releases as the
-prerelease `preview-<branch>`, with size and SHA-256.
+prerelease `preview-<branch>`, with size and SHA-256: `led-badge-lean-usb-c.bin`
+and `led-badge-lean-micro-usb.bin`.
 
 `test/run.sh` runs the tests of the storage and playback code on the host.
 `tools/badge.py` uploads test patterns over USB and talks to the firmware's
