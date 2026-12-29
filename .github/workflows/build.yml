@@ -45,7 +45,7 @@ jobs:
       - name: Build
         run: |
           export PREFIX=$PWD/$MRS_TOOLCHAIN/RISC-V_Embedded_GCC/bin/riscv-none-embed-
-          BUILD_DIR=out $FLAGS make -j$(nproc)
+          make -j$(nproc) BUILD_DIR=out $FLAGS
           mkdir dist
           cp out/badgemagic-ch582.bin dist/$NAME.bin
           cp out/badgemagic-ch582.elf dist/$NAME.elf
@@ -68,4 +68,4 @@ jobs:
           gh release delete "$tag" --yes --cleanup-tag || true
           gh release create "$tag" dist/$NAME.bin dist/$NAME.bin.sha256 dist/$NAME.elf \
             --target "$GITHUB_SHA" --prerelease --title "$title" \
-            --notes "USB-C badge with 2 buttons, 44 x 11 LEDs, CH582M, KEY2 next to the USB port. Built from $GITHUB_REF_NAME, commit $(git rev-parse --short HEAD), with \`$FLAGS make\`. $(stat -c %s dist/$NAME.bin) bytes, sha256 $(cut -d' ' -f1 dist/$NAME.bin.sha256)."
+            --notes "USB-C badge with 2 buttons, 44 x 11 LEDs, CH582M, KEY2 next to the USB port. Built from $GITHUB_REF_NAME, commit $(git rev-parse --short HEAD), with \`make $FLAGS\`. $(stat -c %s dist/$NAME.bin) bytes, sha256 $(cut -d' ' -f1 dist/$NAME.bin.sha256)."
