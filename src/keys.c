@@ -45,7 +45,7 @@ uint8_t keys_take(void)
 __HIGH_CODE
 static void scan(int k, int down)
 {
-	static uint8_t filt[2], state[2];
+	static uint8_t filt[2], state[2], armed[2];
 	static uint16_t hold[2];
 	uint8_t ev = 0;
 
@@ -56,6 +56,13 @@ static void scan(int k, int down)
 		state[k] = 1;
 	else if (filt[k] < 55)
 		state[k] = 0;
+
+	// A key that is down when the firmware starts, such as KEY1 that just
+	// switched the badge on, does not count until it was let go
+	if (!state[k])
+		armed[k] = 1;
+	else if (!armed[k])
+		return;
 
 	if (state[k]) {
 		if (hold[k] < 0xFFFF)

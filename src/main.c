@@ -342,8 +342,11 @@ static uint16_t app_task(tmosTaskID id, uint16_t events)
 
 	if (events & EV_UI) {
 		if (screen == SCR_CHARGE) {
-			if (!charging())
-				poweroff(); // was off before the charger came
+			// Charger gone or battery full: off again, as before it came
+			static uint8_t not_charging;
+			not_charging = charging() ? 0 : not_charging + 1;
+			if (not_charging >= 4)
+				poweroff();
 			draw_charge();
 		} else if (screen == SCR_BT) {
 			draw_bluetooth();
