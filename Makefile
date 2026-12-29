@@ -57,7 +57,7 @@ CH5xx_ble_firmware_library/RVMSIS/core_riscv.c \
 src/main.c \
 src/debug.c \
 src/display.c \
-src/leddrv.c \
+src/scan.c \
 src/keys.c \
 src/power.c \
 src/store.c \

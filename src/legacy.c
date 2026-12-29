@@ -11,7 +11,7 @@
 #include "CH58xBLE_LIB.h"
 #include "legacy.h"
 #include "store.h"
-#include "leddrv.h"
+#include "display.h"
 
 #define TIMEOUT (3 * 1600) // 3 s without data ends an upload, in 625 us
 

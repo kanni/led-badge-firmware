@@ -8,7 +8,7 @@
 #include "hw.h"
 #include "ISP583.h"
 #include "store.h"
-#include "leddrv.h"
+#include "display.h"
 
 #define ROW_BYTES LED_ROWS // one block: 8 columns, one byte per row
 

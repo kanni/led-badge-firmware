@@ -45,40 +45,66 @@ static uint8_t off_pending;
 static uint8_t brightness;
 static uint8_t ui_step;
 static volatile uint8_t console_cmd;
+static uint32_t late_steps; // steps left out because the main loop was late
 
 /* Screens */
 
-// Runs in the display interrupt, once per step of the player
+// Runs in the display interrupt, at every step of the player
 static void frame_tick(void)
 {
 	tmos_set_event(task, EV_STEP);
 }
 
-// Usually one step. More if the main loop was held up: the steps in between
-// are left out, so that the animation stays in time.
+static uint32_t draw_step(void)
+{
+	flash_lock();
+	uint32_t us = player_step();
+	flash_unlock();
+	return us;
+}
+
+// Shows the first step and has the second one ready for its time
+static void play_start(void)
+{
+	uint32_t us = draw_step();
+	disp_show();
+	disp_start_clock(us);
+	disp_queue(draw_step());
+}
+
+/*
+ * n steps have passed. The picture that was ready is on the display since
+ * the first of them, and the next one is due at the next step.
+ * More than one means that the main loop was held up. The steps in between
+ * are left out, so that the animation stays in time.
+ */
 static void play_steps(uint32_t n)
 {
-	uint32_t us = 0;
-	flash_lock();
-	while (n--)
-		us = player_step();
-	flash_unlock();
-	disp_frame_clock(us, 0);
+	if (n > 1) {
+		late_steps += n - 1;
+		while (--n)
+			draw_step();
+		disp_show();
+	}
+	disp_queue(draw_step());
 }
 
 static void show(uint8_t scr)
 {
 	screen = scr;
 	ui_step = 0;
-	disp_frame_clock(0, 1);
+	disp_stop_clock();
 	tmos_stop_task(task, EV_UI);
 	tmos_clear_event(task, EV_STEP | EV_UI);
 	disp_clear();
 
-	if (scr == SCR_PLAY)
-		play_steps(1);
-	else if (scr == SCR_CHARGE || scr == SCR_BT)
-		tmos_set_event(task, EV_UI);
+	if (scr == SCR_PLAY) {
+		play_start();
+	} else {
+		disp_show();
+		if (scr == SCR_CHARGE || scr == SCR_BT)
+			tmos_set_event(task, EV_UI);
+	}
 }
 
 static void show_play(void)
@@ -184,7 +210,8 @@ uint8_t app_command(const uint8_t *val, uint16_t len)
 		len--;
 		if (len > sizeof(fb))
 			len = sizeof(fb);
-		memcpy((void *)fb, val + 1, len);
+		memcpy(fb, val + 1, len);
+		disp_show();
 		return 0;
 	}
 	return 0xFF;
@@ -272,6 +299,20 @@ static void console(uint8_t cmd)
 		p = put_u(p, " bootmiss=", bootloader_missed());
 		p = put_u(p, " ramfree=", stack_free());
 		break;
+	case 'r': {
+		// Refresh rate and the longest wait for the display interrupt
+		// since the last r. Call twice: the time between counts.
+		static uint32_t last;
+		uint32_t n, wait, now = TMOS_GetSystemClock();
+		disp_stats(&n, &wait);
+		p = put_u(p, "refreshes=", n);
+		p = put_u(p, " in_ms=", (now - last) * 5 / 8);
+		p = put_u(p, " max_wait_cycles=", wait);
+		p = put_u(p, " late_steps=", late_steps);
+		last = now;
+		late_steps = 0;
+		break;
+	}
 	case 'm': {
 		// Is the data flash readable like memory? May crash if not.
 		__attribute__((aligned(4))) uint8_t a[64];
@@ -309,7 +350,7 @@ static void console(uint8_t cmd)
 		break;
 	}
 	default:
-		p = put_s(p, "s: status, m: test memory mapped data flash, p: test wake-up");
+		p = put_s(p, "s: status, r: refresh rate, m: test memory mapped data flash, p: test wake-up");
 	}
 	p = put_s(p, "\r\n");
 	cdc_tx_poll((uint8_t *)line, p - line, 50);
@@ -395,8 +436,10 @@ static uint16_t app_task(tmosTaskID id, uint16_t events)
 			draw_bluetooth();
 		}
 		ui_step++;
-		if (screen == SCR_CHARGE || screen == SCR_BT)
+		if (screen == SCR_CHARGE || screen == SCR_BT) {
+			disp_show();
 			tmos_start_task(task, EV_UI, MS(500));
+		}
 		return events ^ EV_UI;
 	}
 

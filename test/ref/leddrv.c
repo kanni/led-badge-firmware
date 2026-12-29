@@ -101,8 +101,16 @@ static const pindesc_t led_pins[LED_PINCOUNT] = {
 	PINDESC(A, 11), // G
 	PINDESC(B, 9),  // H
 	PINDESC(B, 8),  // I
+#ifdef HARDWARE_REV3
+	PINDESC(B, 17), // J
+#else
 	PINDESC(B, 15), // J
+#endif
+#ifdef HARDWARE_REV3
+	PINDESC(B, 16), // K
+#else
 	PINDESC(B, 14), // K
+#endif
 	PINDESC(B, 13), // L
 	PINDESC(B, 12), // M
 	PINDESC(B, 5),  // N
@@ -111,7 +119,11 @@ static const pindesc_t led_pins[LED_PINCOUNT] = {
 	PINDESC(B, 4),  // Q
 	PINDESC(B, 2),  // R
 	PINDESC(B, 1),  // S
-	PINDESC(B, 6),  // T (PB23 on other second-gen boards)
+#if defined(HARDWARE_REV3) || defined(LED_T_PB6)
+	PINDESC(B, 6), // T
+#else
+	PINDESC(B, 23), // T
+#endif
 	PINDESC(B, 21), // U
 	PINDESC(B, 20), // V
 	PINDESC(B, 19), // W
@@ -214,4 +226,41 @@ void led_write2dcol(int dcol, uint16_t col1_val, uint16_t col2_val)
 		col2_val = (col2_val & 0xFFFE) | b1;
 	}
 	led_write2dcol_raw(dcol, combine_cols(col1_val, col2_val));
+}
+
+void led_write2row_raw(int row, int which_half, uint32_t val)
+{
+	int on_count;
+	uint32_t out_A = 0, dir_A = 0;
+	uint32_t out_B = 0, dir_B = 0;
+
+	row = row*2 + (which_half != 0);
+
+	if (led_pins[row].bank == &g_PinBanks.A) {
+		dir_A |= led_pins[row].pin_mask;
+	} else {
+		dir_B |= led_pins[row].pin_mask;
+	}
+
+	on_count = 0;
+	for (int i=0; i<LED_PINCOUNT; i++) {
+		if (i == row) continue;
+		if (val & 0x01) {
+			on_count++;
+			if (led_pins[i].bank == &g_PinBanks.A) {
+				dir_A |= led_pins[i].pin_mask;
+				out_A |= led_pins[i].pin_mask;
+			} else {
+				dir_B |= led_pins[i].pin_mask;
+				out_B |= led_pins[i].pin_mask;
+			}
+		}
+		val >>= 1;
+	}
+
+	g_pindrive_strong = 0x00000000;
+	if (on_count > 5)
+		g_pindrive_strong = 0xFFFFFFFF;
+
+	led_apply_bank_states(out_A, dir_A, out_B, dir_B);
 }

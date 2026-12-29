@@ -1,7 +1,14 @@
 #!/bin/sh
-# Builds and runs the host test. Needs gcc.
+# Builds and runs the host tests. Needs gcc.
 set -e
 cd "$(dirname "$0")/.."
-gcc -Wall -g -fsanitize=address,undefined -Itest/stubs -o "${TMPDIR:-/tmp}/test_store" \
+T="${TMPDIR:-/tmp}"
+CC="gcc -Wall -g -fsanitize=address,undefined"
+
+$CC -Itest/stubs -o "$T/test_store" \
 	test/test_store.c src/store.c src/legacy.c src/player.c
-"${TMPDIR:-/tmp}/test_store"
+"$T/test_store"
+
+$CC -Wno-unused-function -DLED_T_PB6 -Itest/stubs_led -o "$T/test_scan" \
+	test/test_scan.c test/ref/leddrv.c src/scan.c
+"$T/test_scan"

@@ -22,7 +22,12 @@ checked on the badge by this firmware).
 23 pins drive 22 x 22 LEDs charlieplexed, of which 44 x 11 exist. One pin is
 driven high and feeds one pair of columns (22 LEDs); each lit LED of the pair
 is sunk by one of the other 22 pins. The first LEDs of column 0 and 1 are
-swapped on the board. See `src/leddrv.c`. (source)
+swapped on the board. See `src/scan.c`; `test/test_scan.c` checks it against
+the FOSSASIA driver, which is kept in `test/ref/leddrv.c`. (source)
+
+With more than 5 LEDs lit in a pair, the FOSSASIA driver switches all driven
+pins of that pair from 5 mA to 20 mA drive. This firmware does the same.
+There are no series resistors: the pins limit the current. (source)
 
 ## Memory
 

@@ -15,9 +15,9 @@
 static uint8_t flash[0x8000];
 static uint32_t now;
 static int done;
-volatile uint16_t fb[LED_COLS];
+uint16_t fb[LED_COLS];
 
-void disp_clear(void) { memset((void *)fb, 0, sizeof(fb)); }
+void disp_clear(void) { memset(fb, 0, sizeof(fb)); }
 uint32_t TMOS_GetSystemClock(void) { return now; }
 
 uint32_t EEPROM_READ(uint32_t addr, void *buf, uint32_t len)
