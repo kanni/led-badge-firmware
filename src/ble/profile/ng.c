@@ -157,9 +157,12 @@ bStatus_t ng_notify(uint8_t *val, uint8_t len)
 
 	tmos_memcpy(noti.pValue, val, len);
 
+	// The stack takes the buffer when it accepts the notification. Freeing
+	// it then as well, as this code used to, breaks the connection after a
+	// few notifications.
 	bStatus_t ret = GATT_Notification(TxCCCD->connHandle, &noti, FALSE);
-	GATT_bm_free((gattMsg_t *)&noti, ATT_HANDLE_VALUE_NOTI);
 	if (ret != SUCCESS) {
+		GATT_bm_free((gattMsg_t *)&noti, ATT_HANDLE_VALUE_NOTI);
 		PRINT("ble: noti sending failed\n");
 		return ret;
 	}
