@@ -50,6 +50,7 @@ static uint8_t ui_step;
 static volatile uint8_t console_cmd, console_arg;
 static uint8_t test_pattern;
 static uint32_t late_steps; // steps left out because the main loop was late
+static volatile uint32_t idle_cycles; // spent stopped, interrupts included
 
 /* Screens */
 
@@ -370,9 +371,15 @@ static int upload_command(const uint8_t *val, uint16_t len, uint8_t *reply)
  *   02 00      enter: the display shows what the app sends
  *   02 01      leave
  *   03 + 88    one frame: 44 columns, 16 bit little endian, bit 0 on top
- * They are answered with one byte: 00 done, FF refused.
+ *   04 c + 6n  n columns of a frame with 16 levels, from column c on, 6
+ *              bytes each as in a container. The frame is shown when its
+ *              last column has come.
+ * They are answered with one byte: 00 done, FF refused. 04 is only
+ * answered when it is refused.
  */
-static uint8_t live_command(const uint8_t *val, uint16_t len)
+#define LIVE_NO_ANSWER 0x100
+
+static int live_command(const uint8_t *val, uint16_t len)
 {
 	if (val[0] == 0x02 && len >= 2) {
 		if (val[1] == 0x00) {
@@ -394,6 +401,14 @@ static uint8_t live_command(const uint8_t *val, uint16_t len)
 		memcpy(fb, val + 1, len);
 		disp_show();
 		return 0;
+	} else if (val[0] == 0x04 && screen == SCR_LIVE && len >= 2 + 6) {
+		int col = val[1], n = (len - 2) / 6;
+		if (col + n > LED_COLS)
+			return 0xFF;
+		memcpy(fbl[col], val + 2, n * 6);
+		if (col + n == LED_COLS)
+			disp_show_levels();
+		return LIVE_NO_ANSWER;
 	}
 	return 0xFF;
 }
@@ -402,8 +417,9 @@ int app_command(const uint8_t *val, uint16_t len, uint8_t *reply)
 {
 	if (val[0] >= 0x10 && val[0] <= 0x14)
 		return upload_command(val, len, reply);
-	reply[0] = live_command(val, len);
-	return 1;
+	int r = live_command(val, len);
+	reply[0] = r;
+	return r == LIVE_NO_ANSWER ? 0 : 1;
 }
 
 /* Uploads */
@@ -516,6 +532,14 @@ static void console(uint8_t cmd)
 		p = put_u(p, " in_ms=", (now - last) * 5 / 8);
 		p = put_u(p, " max_wait_cycles=", wait);
 		p = put_u(p, " late_steps=", late_steps);
+		// Share of the time the main loop runs, and the display
+		// interrupt, in tenths of a percent
+		uint32_t ms = (now - last) * 5 / 8;
+		if (ms) {
+			p = put_u(p, " main_permille=", 1000 - (idle_cycles / 60) / ms);
+			p = put_u(p, " irq_permille=", (disp_irq_cycles() / 60) / ms);
+		}
+		idle_cycles = 0;
 		last = now;
 		late_steps = 0;
 		break;
@@ -788,6 +812,14 @@ int main()
 	else
 		show_play();
 
-	while (1)
+	PFIC->SCTLR &= ~(1 << 2); // wfi is a nap, not the deep sleep
+	while (1) {
 		TMOS_SystemProcess();
+		// Nothing to do until the next interrupt: stop the processor.
+		// The display interrupt alone comes every 182 us at the latest.
+		uint32_t t = R32_TMR1_COUNT;
+		__WFI();
+		__nop();
+		idle_cycles += (R32_TMR1_COUNT - t) & 0x03FFFFFF;
+	}
 }

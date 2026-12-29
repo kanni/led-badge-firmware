@@ -307,9 +307,31 @@ static __attribute__((noinline)) void write_two(const scan_state_t *s,
 #define SPIN_CNT    5
 #define SPIN_BASE   6
 
+static volatile uint32_t irq_cycles;
+
+uint32_t disp_irq_cycles(void)
+{
+	PFIC_DisableIRQ(TMR0_IRQn);
+	uint32_t n = irq_cycles;
+	irq_cycles = 0;
+	PFIC_EnableIRQ(TMR0_IRQn);
+	return n;
+}
+
+__HIGH_CODE
+static void scan(void);
+
 __INTERRUPT
 __HIGH_CODE
 void TMR0_IRQHandler(void)
+{
+	uint32_t t = R32_TMR1_COUNT;
+	scan();
+	irq_cycles += (R32_TMR1_COUNT - t) & CLOCK_MASK;
+}
+
+__HIGH_CODE
+static void scan(void)
 {
 	static uint8_t pair;            // pair of columns of this slot
 	static const scan_state_t *st;  // state the ports are in, NULL: dark

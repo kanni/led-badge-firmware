@@ -6,6 +6,7 @@
   ble.py clips <demo|file> [r] new upload on F057: wave, ball, sweep, mix, long
                                or a file with a container. r: write with response
   ble.py live [seconds]        live mode on F057: a column sweeping across
+  ble.py live16 [seconds]      live mode with 16 levels: a soft wave
 
 Switch Bluetooth on with KEY2 first.
 """
@@ -38,6 +39,10 @@ async def connect():
     print("connecting to %s %s (%d dBm)" % (name, dev.address, rssi))
     client = BleakClient(dev)
     await client.connect()
+    try:    # BlueZ only tells the MTU when asked like this
+        await client._backend._acquire_mtu()
+    except Exception:
+        pass
     return client
 
 
@@ -113,6 +118,33 @@ async def live(seconds):
     await client.disconnect()
 
 
+async def live16(seconds):
+    """Live mode with 16 levels: a soft wave, sent as fast as it goes"""
+    import math
+    client = await connect()
+    refused = []
+    await client.start_notify(F056, lambda _, d: refused.append(bytes(d)) if d[0] else None)
+    await client.write_gatt_char(F057, b"\x02\x00", response=True)
+    per = (min(93, client.mtu_size - 3) - 2) // 6
+    t0 = time.time()
+    n = 0
+    while time.time() - t0 < seconds:
+        px = [[round(7.5 + 7.5 * math.sin(c / 5 + r / 4 + n / 6)) for r in range(11)]
+              for c in range(44)]
+        frame = badge.frame_4bpp(px)
+        for c in range(0, 44, per):
+            await client.write_gatt_char(F057, bytes([4, c]) + frame[c * 6:(c + per) * 6],
+                                         response=False)
+        n += 1
+        await asyncio.sleep(0.01)
+    dt = time.time() - t0
+    await client.write_gatt_char(F057, b"\x02\x01", response=True)
+    await asyncio.sleep(0.3)
+    print("%d frames in %.1f s, %.1f a second, %d columns a write, refused: %d"
+          % (n, dt, n / dt, per, len(refused)))
+    await client.disconnect()
+
+
 async def scan():
     for dev, name, rssi in await find():
         print(dev.address, name, rssi, "dBm")
@@ -128,6 +160,8 @@ def main():
         asyncio.run(upload(sys.argv[2]))
     elif cmd == "clips":
         asyncio.run(clips(sys.argv[2], len(sys.argv) > 3))
+    elif cmd == "live16":
+        asyncio.run(live16(float(sys.argv[2]) if len(sys.argv) > 2 else 5))
     elif cmd == "live":
         asyncio.run(live(float(sys.argv[2]) if len(sys.argv) > 2 else 5))
     else:

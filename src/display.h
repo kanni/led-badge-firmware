@@ -62,5 +62,6 @@ extern uint8_t disp_discharge;   // 1: pull all LED pins low between pairs
 // Refreshes and longest wait for the interrupt, in system clock cycles,
 // since the last call
 void disp_stats(uint32_t *refreshes, uint32_t *max_wait);
+uint32_t disp_irq_cycles(void); // spent in the interrupt since the last call
 
 #endif

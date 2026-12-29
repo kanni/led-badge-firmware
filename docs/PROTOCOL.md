@@ -1,6 +1,7 @@
 # What the app can send
 
-Protocol version: **1**.
+Protocol version: **1**. It covers the new upload and the frame with 16
+levels in live mode (`04`).
 
 Bluetooth name: `LED Badge Magic`. Advertised service: `FEE0`. Bluetooth is
 only on after KEY2 was pressed. It goes off after 120 s without a connection
@@ -231,15 +232,20 @@ When the upload is complete the badge plays it at once.
 
 ## Live mode: F055
 
-Every write of these commands to `F057` is answered by a notification of
-one byte on `F056`: `00` done, `FF` refused.
+Writes to `F057`. Enable notifications on `F056` to see the answers: one
+byte, `00` done or `FF` refused.
 
-| Bytes | |
-|---|---|
-| `02 00` | enter live mode: the display shows what the app sends |
-| `02 01` | leave live mode |
-| `03` + 88 bytes | one frame with 1 bit per LED, as in a container. Refused outside of live mode. |
+| Bytes | | Answer |
+|---|---|---|
+| `02 00` | enter live mode: the display shows what the app sends | `00` |
+| `02 01` | leave live mode: what is stored plays again | `00` |
+| `03` + 88 bytes | one frame with 1 bit per LED, as in a container. Shown at once. | `00`, or `FF` outside of live mode |
+| `04` *c* + 6 x *n* bytes | *n* columns of a frame with 16 levels, starting at column *c* (0 .. 43), 6 bytes per column as in a container. The frame is shown when the write that ends with column 43 has come, so send the columns from left to right. | none, or `FF` outside of live mode or if *c* + *n* is more than 44 |
 
-Live mode ends when the connection ends. All other commands of the FOSSASIA
-firmware on F057 (power, name, splash screen, settings) are gone and answer
-`FF`.
+A frame with 16 levels is 264 bytes and does not fit in one write of at most
+93 bytes: 15 columns fit, so a frame takes 3 writes (15, 15 and 14 columns).
+Write without response.
+
+Live mode ends when the connection ends. Nothing of it runs when it is not
+used. All other commands of the FOSSASIA firmware on F057 (power, name,
+splash screen, settings) are gone and answer `FF`.
