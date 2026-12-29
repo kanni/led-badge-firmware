@@ -424,6 +424,13 @@ static void console(uint8_t cmd)
 		irq_priorities(console_arg);
 		p = put_u(p, "display first ", console_arg);
 		break;
+	case 'b': // Bluetooth on or off, as KEY2 does
+		if (console_arg)
+			bt_start();
+		else
+			bt_stop();
+		p = put_u(p, "bluetooth ", bt_on);
+		break;
 	case 'x': // back to the messages
 		show_play();
 		p = put_s(p, "play");
@@ -465,7 +472,7 @@ static void console(uint8_t cmd)
 		break;
 	}
 	default:
-		p = put_s(p, "s r gN uN lN kN cN dN qN x m p");
+		p = put_s(p, "s r gN uN lN kN cN dN qN bN x m p");
 	}
 	p = put_s(p, "\r\n");
 	cdc_tx_poll((uint8_t *)line, p - line, 50);

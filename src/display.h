@@ -50,8 +50,9 @@ void disp_pause(void);
 void disp_resume(void);
 
 // For trying things out from the console
-#define CURVES 4
-void disp_set_curve(int n);      // light of the levels: 0 evenly spaced
+#define CURVES 16
+#define CURVE_DEFAULT 8          // gamma 2.6
+void disp_set_curve(int n);      // gamma 1.0 + 0.2 n
 void disp_set_share(int n);      // 0 .. 8: how much lone LEDs are held back
 void disp_set_drive(int n);      // DRIVE_... of scan.h
 extern uint8_t disp_discharge;   // 1: pull all LED pins low between pairs
