@@ -47,4 +47,9 @@ the vendor's `HardFault_Handler`, which resets the chip with
 kind. This firmware runs that sequence on purpose (`enter_bootloader()` in
 `src/power.c`), from the key interrupt.
 
-Result on the badge: *to be filled in after the first test.*
+**Confirmed on the badge** with a probe build (the FOSSASIA firmware with
+only this sequence added, called from the key interrupt after 3 s on PB22,
+while the charging screen was showing): the firmware's USB device was gone and
+the bootloader's `4348:55e0` there 0.1 s later, without the firmware starting
+in between. One LED lit. The bootloader stayed for 10.0 s, then the firmware
+started again by itself.
