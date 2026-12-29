@@ -21,8 +21,7 @@
 #endif
 
 #ifndef BLE_MEMHEAP_SIZE
-// 1 KB more than before, for the longer packet buffers
-#define BLE_MEMHEAP_SIZE                    (1024 * 7)
+#define BLE_MEMHEAP_SIZE                    (1024 * 6)
 #endif
 
 #ifndef CENTRAL_MAX_CONNECTION
@@ -32,7 +31,11 @@
 #ifndef BLE_BUFF_NUM
 // The BLE lib automatically stack up Write Long messages in Write handler.
 // A connection will be disconnected if this number is some how not enough.
-#define BLE_BUFF_NUM        (512 / 23)
+// 15 buffers of 100 bytes take the same memory as the 22 of 68 bytes before,
+// so that the heap for bitmaps stays as large as it was. A client that keeps
+// the default MTU of 23 can still write 15 * 18 = 270 bytes at once, which is
+// enough for the largest message, a splash screen of 268 bytes.
+#define BLE_BUFF_NUM        (15)
 #endif
 
 #ifndef PERIPHERAL_MAX_CONNECTION

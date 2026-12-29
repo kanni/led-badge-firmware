@@ -1,7 +1,7 @@
 > **This is a fork** of [fossasia/badgemagic-firmware](https://github.com/fossasia/badgemagic-firmware) for the
-> [LED Lab](https://github.com/kanni/led-badge-lab) app. It will add a live mode, longer animations and
-> per-pixel dimming. For now the code is unchanged. Only the USB-C badge with 2 buttons and 44 x 11 LEDs
-> is built: see **Releases > Latest build**.
+> [LED Lab](https://github.com/kanni/led-badge-lab) app. It adds a live mode, and will add longer animations and
+> per-pixel dimming. Only one variant is built, `usb-c-gen2-2key-key2-top`: the USB-C badge with 2 buttons and
+> 44 x 11 LEDs whose KEY2 is next to the USB port. See **Releases**.
 
 # badgemagic-firmware
 
@@ -224,28 +224,54 @@ Set the toolchain location first, as described in [Build](#build):
 export PREFIX=../MRS_Toolchain_Linux_x64_V1.92/RISC-V_Embedded_GCC/bin/riscv-none-embed-
 ```
 
-**4-key badge, second-gen hardware (default):**
-```sh
-make
-```
+Pick the line that matches your badge:
 
-**4-key badge, Micro USB (first-gen) hardware:**
-```sh
-BUILD_DIR=custom-dir HARDWARE_REV1=1 make
-```
+| Badge | Build command |
+|-------|---------------|
+| First-gen (Micro USB), 4 keys | `HARDWARE_REV1=1 make` |
+| First-gen (Micro USB), 2 keys | `HARDWARE_REV1=1 KEY_COUNT=2 make` |
+| Second-gen (USB-C), 4 keys (default) | `make` |
+| Second-gen (USB-C), 2 keys | `KEY_COUNT=2 make` |
+| Second-gen (USB-C), 2 keys, alternate wiring | `KEY_COUNT=2 LED_T_PB6=1 KEY1_ACTIVE_LOW=1 SWAP_KEYS=1 make` |
+| Third-gen (USB-C), 4 keys | `HARDWARE_REV3=1 make` |
+| Third-gen (USB-C), 2 keys | `HARDWARE_REV3=1 KEY_COUNT=2 make` |
 
-**2-key badge, second-gen hardware:**
-```sh
-BUILD_DIR=custom-dir KEY_COUNT=2 make
-```
+Add `BUILD_DIR=custom-dir` in front of any of them to keep the variants in
+separate directories.
 
-**2-key badge, Micro USB (first-gen) hardware:**
-```sh
-BUILD_DIR=custom-dir HARDWARE_REV1=1 KEY_COUNT=2 make
-```
+All build flags:
+
+| Flag | Values | Meaning |
+|------|--------|---------|
+| `HARDWARE_REV1` | `1` | first-gen (Micro USB) board |
+| `HARDWARE_REV3` | `1` | third-gen (USB-C) board; with neither flag the build is for second-gen |
+| `KEY_COUNT` | `4` (default), `2` | number of buttons |
+| `LED_T_PB6` | `1` | second-gen board with LED pin T on PB6 instead of PB23 |
+| `KEY1_ACTIVE_LOW` | `1` | KEY1 connects PA1 to GND when pressed, instead of to VCC |
+| `SWAP_KEYS` | `1` | exchange the roles of KEY1 and KEY2 |
+| `DEBUG` | `1` | log over UART, see [Debugging](#debugging) |
+| `BUILD_DIR` | directory | where the output goes, `build/` by default |
+
+#### 2-key USB-C badge with alternate wiring
+
+Some 2-key USB-C badges follow the second-gen layout but are wired
+differently in up to three places. If the plain `KEY_COUNT=2` build shows one
+of these symptoms on your badge, add the matching flag. The flags are
+independent, so use only the ones you need:
+
+| Symptom with `KEY_COUNT=2 make` | Flag |
+|---------------------------------|------|
+| display columns 39 and 40 stay dark | `LED_T_PB6=1` |
+| one of the two buttons does nothing | `KEY1_ACTIVE_LOW=1` |
+| up and down are the wrong way round | `SWAP_KEYS=1` |
+
+`SWAP_KEYS=1` exchanges the menu roles of KEY1 and KEY2. Two things stay with
+the pins and are not swapped: entering ISP mode, by long press or by holding
+the button while plugging in USB, is on the PB22 button, because PB22 is the
+boot pin of the chip; waking the badge from power-off is on the PA1 button.
 
 > [!NOTE]
-> Switching `KEY_COUNT`, like switching `HARDWARE_REV*`, requires a clean
+> Switching any of these flags requires a clean
 > build so the new build doesn't contain the previous build's blob:
 > ```sh
 > make clean all
@@ -266,22 +292,61 @@ BUILD_DIR=custom-dir-if-needed make isp
 Download the binary matching your hardware from
 [releases](https://github.com/fossasia/badgemagic-firmware/releases):
 
-- `badgemagic-4key-<rev>.bin` — 4-key badges
-- `badgemagic-2key-<rev>.bin` — 2-key badges
+| Badge | File |
+|-------|------|
+| First-gen (Micro USB), 4 keys | `badgemagic-<version>-micro-usb-gen1-4key.bin` |
+| First-gen (Micro USB), 2 keys | `badgemagic-<version>-micro-usb-gen1-2key.bin` |
+| Second-gen (USB-C), 4 keys | `badgemagic-<version>-usb-c-gen2-4key.bin` |
+| Second-gen (USB-C), 2 keys | `badgemagic-<version>-usb-c-gen2-2key.bin` |
+| Second-gen (USB-C), 2 keys, KEY2 at the top | `badgemagic-<version>-usb-c-gen2-2key-key2-top.bin` |
+| Third-gen (USB-C), 4 keys | `badgemagic-<version>-usb-c-gen3-4key.bin` |
+| Third-gen (USB-C), 2 keys | `badgemagic-<version>-usb-c-gen3-2key.bin` |
 
-Where `<rev>` matches your board revision, per [CH582.md](./CH582.md).
+See [CH582.md](./CH582.md) to identify your board revision. `SHA256SUMS` in
+the release lists the checksum of every file.
+
+These are the single images, which are flashed directly. Each variant is also
+published as `...-slotA.bin` and `...-slotB.bin` for the dual-boot layout;
+those only work together with the bootloader, see
+[Image layout](#image-layout-single-image-or-dual-boot).
 
 Then, same as any firmware update:
 
 ```sh
 wchisp config reset
-wchisp flash badgemagic-<variant>.bin
+wchisp flash badgemagic-<version>-<variant>.bin
 ```
 
 Long-press KEY2 to enter ISP mode first if the badge isn't already there.
 Flashing the wrong `KEY_COUNT` variant won't damage the badge, but menu
 navigation will be incomplete or stuck, since some button handlers expect
 hardware that isn't present — reflash the correct variant to fix it.
+
+### Making a release
+
+A release is made by pushing a tag `release-X.Y` or `release-X.Y.Z` that
+points to a commit on `master`:
+
+```sh
+git checkout master && git pull
+git tag release-0.2
+git push origin release-0.2
+```
+
+The [Release workflow](.github/workflows/release.yaml) then builds the
+firmware for every hardware variant, in all three image layouts, with
+[tools/release/build-release.sh](tools/release/build-release.sh) and publishes
+a GitHub release named `vX.Y` with the binaries, their checksums and the list
+of changes since the previous release. The firmware reports its version as
+`vX.Y`. A tag that has another form, or that is not on `master`, is rejected
+and nothing is published.
+
+To build the same set of files locally:
+
+```sh
+export PREFIX=../MRS_Toolchain_Linux_x64_V1.92/RISC-V_Embedded_GCC/bin/riscv-none-embed-
+tools/release/build-release.sh out-dir
+```
 
 ### Debugging
 
