@@ -69,5 +69,6 @@ app does.
 - [docs/PROTOCOL.md](docs/PROTOCOL.md): what the app can send
 - [docs/UPSTREAM-README.md](docs/UPSTREAM-README.md): the README of the
   FOSSASIA firmware, with the original firmware builds and how to restore them
-- [BadgeBLE.md](BadgeBLE.md), [CH582.md](CH582.md): FOSSASIA's notes on the
-  protocol and the chip
+- [docs/APP-HANDOFF.md](docs/APP-HANDOFF.md): the brief for whoever updates
+  the app
+- [CH582.md](CH582.md): FOSSASIA's notes on the chip

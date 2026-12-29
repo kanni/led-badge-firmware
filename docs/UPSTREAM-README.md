@@ -3,7 +3,8 @@
 > Its parts on the hardware, the original firmware and how to restore it still
 > apply. The features, menus, build flags and release process it describes do
 > not exist in the lean firmware. Links to other files are relative to the
-> root of the repository.
+> root of the repository; `BadgeBLE.md` is gone, its content is in
+> [PROTOCOL.md](PROTOCOL.md).
 
 # badgemagic-firmware
 

@@ -1,6 +1,6 @@
 /*
  * Receiver for the legacy upload ("wang" header, then 11 bytes per block of
- * 8 columns). See BadgeBLE.md. The data goes straight to the spare slot of
+ * 8 columns). See docs/PROTOCOL.md. The data goes straight to the spare slot of
  * the store while it comes in. What is on the badge stays there, and keeps
  * playing, until the upload is complete.
  *

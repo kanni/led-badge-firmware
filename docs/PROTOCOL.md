@@ -208,7 +208,23 @@ both are short and can serve as a reference.
 ## Legacy upload: FEE0 / FEE1
 
 Write, with response. Packets of exactly 16 bytes. Unchanged from the original
-firmware, see [BadgeBLE.md](../BadgeBLE.md) for the header.
+firmware. The upload is a header of 64 bytes followed by the pictures, cut
+into packets of 16 bytes, the last one filled up with zeros:
+
+| Offset | Size | |
+|---|---|---|
+| 0 | 6 | `77 61 6E 67 00 00`, "wang" |
+| 6 | 1 | flash, one bit per message. Ignored. |
+| 7 | 1 | marquee, one bit per message. Ignored. |
+| 8 | 8 | one byte per message: speed (0 .. 7) in the high 4 bits, mode in the low 4 bits |
+| 16 | 16 | one 16 bit number per message, **big endian**: its width in blocks of 8 columns. 0: no such message. |
+| 32 | 6 | zeros |
+| 38 | 6 | year modulo 256, month, day, hour, minute, second. Ignored. |
+| 44 | 20 | zeros |
+| 64 | 11 per block | the blocks of all messages, one after the other |
+
+A block is 8 columns: 11 bytes, one per row from the top, the leftmost
+column in the highest bit.
 
 How the lean firmware plays it:
 
