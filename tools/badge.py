@@ -51,27 +51,31 @@ def serial_number():
     return "?"
 
 
+_tty = None
+
+
 def console(cmd):
-    fd = os.open(find_tty(), os.O_RDWR | os.O_NOCTTY)
-    a = termios.tcgetattr(fd)
-    a[0] = a[1] = a[3] = 0          # raw
-    a[6][termios.VMIN] = 0
-    a[6][termios.VTIME] = 5         # 0.5 s
-    termios.tcsetattr(fd, termios.TCSANOW, a)
-    # Flushing the port right after opening it loses the answer, and so
-    # does asking at once. Wait, and ask again if nothing came.
+    """Sends one console command and returns the line that comes back."""
+    global _tty
+    if _tty is None:
+        _tty = os.open(find_tty(), os.O_RDWR | os.O_NOCTTY)
+        a = termios.tcgetattr(_tty)
+        a[0] = a[1] = a[3] = 0          # raw
+        a[6][termios.VMIN] = 0
+        a[6][termios.VTIME] = 3         # 0.3 s
+        termios.tcsetattr(_tty, termios.TCSANOW, a)
+        # The host only starts to read a moment after the port is opened,
+        # and may then get an answer that nobody collected last time
+        time.sleep(0.3)
+        while os.read(_tty, 256):
+            pass
+    os.write(_tty, cmd.encode())
     out = b""
-    for attempt in range(4):
-        time.sleep(0.2)
-        os.write(fd, cmd.encode())
-        while not out.endswith(b"\n"):
-            chunk = os.read(fd, 256)
-            if not chunk:
-                break
-            out += chunk
-        if out.endswith(b"\n"):
+    while not out.endswith(b"\n"):
+        chunk = os.read(_tty, 256)
+        if not chunk:
             break
-    os.close(fd)
+        out += chunk
     return out.decode(errors="replace").strip()
 
 

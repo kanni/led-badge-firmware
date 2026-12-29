@@ -6,27 +6,27 @@
 #define LED_COLS 44
 #define LED_ROWS 11
 #define BRIGHTNESS_LEVELS 4
-#define PLANES 4 // 16 levels per LED
+#define PLANES 6 // slices of a slot: 1, 2, 4, 8, 16 and 32 units long
+#define LEVELS 16
 
 // The picture that is being drawn. Nothing of it is on the display before
 // disp_show() or disp_queue().
 // fb: on or off. One word per column, bit 0 is the top row.
-// fbp: 16 levels. Plane k holds bit k of the level of every LED.
+// fbp: 16 levels, through disp_set_px(). Plane k says for every LED
+//      whether it is lit in slice k.
 extern uint16_t fb[LED_COLS];
 extern uint16_t fbp[PLANES][LED_COLS];
 
 void disp_init(void);
 void disp_clear(void);                   // fb and fbp
 void disp_set_brightness(uint8_t level); // 0 .. BRIGHTNESS_LEVELS - 1
-static inline void disp_set_px(int col, int row, int level)
-{
-	for (int k = 0; k < PLANES; k++) {
-		if (level >> k & 1)
-			fbp[k][col] |= 1 << row;
-		else
-			fbp[k][col] &= ~(1 << row);
-	}
-}
+void disp_set_px(int col, int row, int level); // level 0 .. 15
+
+// How many of the 63 units of a slot an LED of each level is lit.
+// 0: evenly spaced, 1 .. : curves that look more even to the eye
+#define CURVES 4
+void disp_set_curve(int n);
+extern uint8_t disp_discharge; // 1: pull all LED pins low between two pairs
 
 // Puts the picture on the display now
 void disp_show(void);        // fb

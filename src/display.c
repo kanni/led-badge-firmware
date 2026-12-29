@@ -2,9 +2,10 @@
  * The display: one pair of columns after the other, 250 times a second,
  * every LED at one of 16 levels.
  *
- * A pair of columns has a slot of 182 us. The slot is cut into 4 slices that
- * are 1, 2, 4 and 8 units long. An LED of level L is lit in the slices whose
- * bit is set in L. The unit is a fifteenth of the slot at full brightness
+ * A pair of columns has a slot of 182 us. The slot is cut into 6 slices that
+ * are 1, 2, 4, 8, 16 and 32 units long, 63 units in all. A level is a number
+ * of units, looked up in a curve, and an LED is lit in the slices whose bit
+ * is set in that number. The unit is a 63rd of the slot at full brightness
  * and shorter below that; the rest of the slot is dark.
  *
  * A picture is turned into port values once, by scan_build(): one set per
@@ -28,6 +29,7 @@
 #define SLOT_CNT    (FREQ_SYS / (REFRESH_HZ * SCAN_PAIRS)) // timer counts
 #define UNITS       ((1 << PLANES) - 1)
 #define INLINE_MAX  1000       // slices shorter than this are waited out
+#define UNIT_MIN    60         // the port write itself takes about this long
 #define DARK_MIN    300        // a dark rest shorter than this is skipped
 #define CLOCK_MASK  0x03FFFFFF // the timers have 26 bits
 #define US          (FREQ_SYS / 1000000)
@@ -49,6 +51,38 @@ static volatile uint32_t ticks;
 static void (*on_tick)(void);
 
 static volatile uint32_t stat_refreshes, stat_max_wait;
+
+uint8_t disp_discharge;
+
+// Units of 63 for the levels 0 to 15
+static const uint8_t curves[CURVES][LEVELS] = {
+	// evenly spaced
+	{ 0, 4, 8, 13, 17, 21, 25, 29, 34, 38, 42, 46, 50, 55, 59, 63 },
+	// (level / 15) ^ 1.5
+	{ 0, 1, 3, 6, 9, 12, 16, 20, 25, 29, 34, 40, 45, 51, 57, 63 },
+	// (level / 15) ^ 2, the lowest ones pulled apart
+	{ 0, 1, 2, 3, 5, 7, 10, 14, 18, 23, 28, 34, 40, 47, 55, 63 },
+	// (level / 15) ^ 2.5, the lowest ones pulled apart
+	{ 0, 1, 2, 3, 4, 5, 7, 9, 13, 18, 23, 29, 36, 44, 53, 63 },
+};
+static const uint8_t *curve = curves[0];
+
+void disp_set_curve(int n)
+{
+	if (n >= 0 && n < CURVES)
+		curve = curves[n];
+}
+
+void disp_set_px(int col, int row, int level)
+{
+	int units = curve[level & (LEVELS - 1)];
+	for (int k = 0; k < PLANES; k++) {
+		if (units >> k & 1)
+			fbp[k][col] |= 1 << row;
+		else
+			fbp[k][col] &= ~(1 << row);
+	}
+}
 
 static void build(int levels)
 {
@@ -87,7 +121,8 @@ void disp_set_brightness(uint8_t level)
 {
 	if (level >= BRIGHTNESS_LEVELS)
 		level = BRIGHTNESS_LEVELS - 1;
-	unit = SLOT_CNT * (level + 1) / BRIGHTNESS_LEVELS / UNITS;
+	uint32_t u = SLOT_CNT * (level + 1) / BRIGHTNESS_LEVELS / UNITS;
+	unit = u < UNIT_MIN ? UNIT_MIN : u;
 }
 
 void disp_on_tick(void (*cb)(void))
@@ -271,10 +306,22 @@ void TMR0_IRQHandler(void)
 	// All LED pins are released first, so that nothing of the pair
 	// before shows in this one. Then the pin of this pair goes high.
 	scan_slot_t (*t)[SCAN_PAIRS] = tabs[front];
+	uint32_t out_a = R32_PA_OUT & ~scan_mask_a;
+	uint32_t out_b = R32_PB_OUT & ~scan_mask_b;
 	R32_PA_DIR = dir_a;
 	R32_PB_DIR = dir_b;
-	R32_PA_OUT = (R32_PA_OUT & ~scan_mask_a) | scan_high_a[pair];
-	R32_PB_OUT = (R32_PB_OUT & ~scan_mask_b) | scan_high_b[pair];
+	if (disp_discharge) {
+		// The line of the pair before is still charged, and would
+		// light its LEDs for a moment through the pins that go low now
+		R32_PA_OUT = out_a;
+		R32_PB_OUT = out_b;
+		R32_PA_DIR = dir_a | scan_mask_a;
+		R32_PB_DIR = dir_b | scan_mask_b;
+		R32_PA_DIR = dir_a;
+		R32_PB_DIR = dir_b;
+	}
+	R32_PA_OUT = out_a | scan_high_a[pair];
+	R32_PB_OUT = out_b | scan_high_b[pair];
 	write_slice(&t[0][pair], dir_a, dir_b);
 	uint32_t start = R32_TMR0_COUNT;
 

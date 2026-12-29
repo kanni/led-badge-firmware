@@ -105,28 +105,38 @@ static void noti_ep_handler()
 
 static volatile uint16_t transferred;
 
+/*
+ * The control register of the data endpoint holds the state of both
+ * directions. Each direction changes its own bits only: the answer to IN
+ * and its data toggle, or the answer to OUT and the toggle that is expected.
+ */
+static void data_ep_set(uint8_t mask, uint8_t bits)
+{
+	R8_UEP3_CTRL = (R8_UEP3_CTRL & ~mask) | bits;
+}
+
 static void data_ep_handler()
 {
 	_TRACE();
-	static int tog;
+	uint8_t st = R8_USB_INT_ST;
 
-	uint8_t token = R8_USB_INT_ST & MASK_UIS_TOKEN;
-	switch(token) {
+	switch(st & MASK_UIS_TOKEN) {
 	case UIS_TOKEN_OUT:
-		if (on_write)
-			on_write(data_ep_out, R8_USB_RX_LEN);
-		tog = !tog;
-		set_handshake(DATA_EP_NUM, USB_ACK, tog, 0);
+		// A packet with the wrong toggle is one that was sent again
+		if (st & RB_U_TOG_OK) {
+			if (on_write)
+				on_write(data_ep_out, R8_USB_RX_LEN);
+			R8_UEP3_CTRL ^= RB_UEP_R_TOG;
+		}
 		break;
 
 	case UIS_TOKEN_IN:
-		if (transferred == 0) {
-			transferred = 1;
-		} else {
-			set_handshake(DATA_EP_NUM, USB_NAK, 1, 0);
-		}
+		// Sent and confirmed: nothing more until the next cdc_fill_IN()
+		data_ep_set(MASK_UEP_T_RES, UEP_T_RES_NAK);
+		R8_UEP3_CTRL ^= RB_UEP_T_TOG;
+		transferred = 1;
 		break;
-	
+
 	default:
 		break;
 	}
@@ -139,13 +149,12 @@ void cdc_fill_IN(uint8_t *buf, uint8_t len)
 	if (len > tx_ep_desc.wMaxPacketSize)
 		return;
 
-	static int tog;
-
 	memcpy(data_ep_in, buf, len);
-	set_handshake(DATA_EP_NUM, USB_ACK, tog, len);
-
-	tog = !tog;
 	transferred = 0;
+	PFIC_DisableIRQ(USB_IRQn);
+	R8_UEP3_T_LEN = len;
+	data_ep_set(MASK_UEP_T_RES, UEP_T_RES_ACK);
+	PFIC_EnableIRQ(USB_IRQn);
 }
 
 static int wait_until_sent(uint16_t timeout_ms)
@@ -171,8 +180,13 @@ int cdc_tx_poll(uint8_t *buf, int len, uint16_t timeout_ms)
 		len -= tx_ep_desc.wMaxPacketSize;
 	}
 	cdc_fill_IN(buf + i, len);
-	if (wait_until_sent(timeout_ms))
+	if (wait_until_sent(timeout_ms)) {
+		// Nobody is reading: take the packet back
+		PFIC_DisableIRQ(USB_IRQn);
+		data_ep_set(MASK_UEP_T_RES, UEP_T_RES_NAK);
+		PFIC_EnableIRQ(USB_IRQn);
 		return -1;
+	}
 
 	return 0;
 }

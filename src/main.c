@@ -162,14 +162,15 @@ static void draw_bluetooth(void)
  *   5  as 3, the other LEDs going on and off every second
  *   6  levels 0 to 15 as blocks of 2 columns, top half; bottom half the
  *      same next to columns that are fully on
- *   7  everything at level 1
- *   8  everything at level 15
+ *   7  the rows at the levels 1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 15, top
+ *      to bottom
+ *   16 + N  everything at level N (console: uN)
  */
 static void draw_test(void)
 {
 	const int mid = LED_ROWS / 2;
 	int p = test_pattern;
-	int load_on = p < 4 || !(ui_step & 1);
+	int load_on = p < 4 || p > 5 || !(ui_step & 1);
 
 	memset(fbp, 0, sizeof(fbp));
 	for (int c = 0; c < LED_COLS; c++) {
@@ -193,8 +194,14 @@ static void draw_test(void)
 						v = (c & 1) ? 15 : c / 2;
 				}
 				break;
-			case 7: v = 1; break;
-			default: v = 15;
+			case 7: {
+				static const uint8_t rows[LED_ROWS] = {
+					1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 15
+				};
+				v = rows[r];
+				break;
+			}
+			default: v = p - 16;
 			}
 			disp_set_px(c, r, v);
 		}
@@ -288,7 +295,8 @@ static void console_rx(uint8_t *buf, uint16_t len)
 {
 	if (len) {
 		console_cmd = buf[0];
-		console_arg = len > 1 ? buf[1] - '0' : 0;
+		uint8_t c = len > 1 ? buf[1] : '0'; // one hex digit
+		console_arg = c >= 'a' ? c - 'a' + 10 : c - '0';
 		tmos_set_event(task, EV_CONSOLE);
 	}
 }
@@ -385,6 +393,19 @@ static void console(uint8_t cmd)
 		show(SCR_TEST);
 		p = put_u(p, "test picture ", test_pattern);
 		break;
+	case 'u': // everything at one level
+		test_pattern = 16 + console_arg;
+		show(SCR_TEST);
+		p = put_u(p, "all at level ", console_arg);
+		break;
+	case 'l': // curve from level to time lit
+		disp_set_curve(console_arg);
+		p = put_u(p, "curve ", console_arg);
+		break;
+	case 'c': // 1: discharge the LED lines between two pairs
+		disp_discharge = console_arg;
+		p = put_u(p, "discharge ", console_arg);
+		break;
 	case 'd': // 0: 20 mA drive above 5 LEDs, 1: always, 2: never
 		scan_drive = console_arg;
 		if (screen == SCR_TEST)
@@ -436,7 +457,7 @@ static void console(uint8_t cmd)
 		break;
 	}
 	default:
-		p = put_s(p, "s status, r refresh, gN test picture, dN drive, qN priority, x play, m, p");
+		p = put_s(p, "s r gN uN lN cN dN qN x m p");
 	}
 	p = put_s(p, "\r\n");
 	cdc_tx_poll((uint8_t *)line, p - line, 50);
