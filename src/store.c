@@ -117,12 +117,16 @@ int store_write(uint32_t offs, const uint8_t *data, uint32_t len)
 	if (offs + len > STORE_SLOT_SIZE)
 		return -1;
 	uint32_t base = target * STORE_SLOT_SIZE;
-	while (erased_to < offs + len) {
-		if (EEPROM_ERASE(base + erased_to, EEPROM_PAGE_SIZE))
-			return -1;
+	int r = 0;
+	disp_pause();
+	while (!r && erased_to < offs + len) {
+		r = EEPROM_ERASE(base + erased_to, EEPROM_PAGE_SIZE);
 		erased_to += EEPROM_PAGE_SIZE;
 	}
-	return EEPROM_WRITE(base + offs, (void *)data, len) ? -1 : 0;
+	if (!r)
+		r = EEPROM_WRITE(base + offs, (void *)data, len);
+	disp_resume();
+	return r ? -1 : 0;
 }
 
 /*
@@ -133,7 +137,9 @@ int store_commit(const uint8_t *header)
 {
 	if (store_write(0, header, STORE_HEADER))
 		return -1;
+	disp_pause();
 	EEPROM_ERASE((target ^ 1) * STORE_SLOT_SIZE, EEPROM_PAGE_SIZE);
+	disp_resume();
 	store_load();
 	return 0;
 }
@@ -153,6 +159,8 @@ uint8_t settings_brightness(void)
 void settings_save_brightness(uint8_t level)
 {
 	__attribute__((aligned(4))) uint8_t s[4] = { 'L', 'B', level, ~level };
+	disp_pause();
 	EEPROM_ERASE(SETTINGS_ADDR, EEPROM_PAGE_SIZE);
 	EEPROM_WRITE(SETTINGS_ADDR, s, 4);
+	disp_resume();
 }

@@ -48,6 +48,8 @@ const uint32_t scan_high_b[SCAN_PAIRS] = {
 	BIT_B(PB(20)),
 };
 
+uint8_t scan_drive = DRIVE_BY_COUNT;
+
 void scan_build(const uint16_t *cols, scan_slot_t *slots)
 {
 	for (int p = 0; p < SCAN_PAIRS; p++) {
@@ -72,6 +74,9 @@ void scan_build(const uint16_t *cols, scan_slot_t *slots)
 
 		slots[p].dir_a = a;
 		slots[p].dir_b = b;
-		slots[p].strong = lit > 5 ? 0xFFFFFFFF : 0;
+		// More than 5 LEDs: as in the FOSSASIA firmware
+		int strong = scan_drive == DRIVE_BY_COUNT ? lit > 5
+					: scan_drive == DRIVE_STRONG;
+		slots[p].strong = strong ? 0xFFFFFFFF : 0;
 	}
 }

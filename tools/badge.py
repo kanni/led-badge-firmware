@@ -58,14 +58,19 @@ def console(cmd):
     a[6][termios.VMIN] = 0
     a[6][termios.VTIME] = 5         # 0.5 s
     termios.tcsetattr(fd, termios.TCSANOW, a)
-    termios.tcflush(fd, termios.TCIOFLUSH)
-    os.write(fd, cmd.encode())
+    # Flushing the port right after opening it loses the answer, and so
+    # does asking at once. Wait, and ask again if nothing came.
     out = b""
-    while not out.endswith(b"\n"):
-        chunk = os.read(fd, 256)
-        if not chunk:
+    for attempt in range(4):
+        time.sleep(0.2)
+        os.write(fd, cmd.encode())
+        while not out.endswith(b"\n"):
+            chunk = os.read(fd, 256)
+            if not chunk:
+                break
+            out += chunk
+        if out.endswith(b"\n"):
             break
-        out += chunk
     os.close(fd)
     return out.decode(errors="replace").strip()
 
@@ -172,7 +177,8 @@ def main():
         print("usb serial:", serial_number())
         print(console("s"))
     elif cmd == "console":
-        print(console(sys.argv[2]))
+        for c in sys.argv[2:]:
+            print(console(c))
     elif cmd == "upload":
         send(demo(sys.argv[2]))
     elif cmd == "send":

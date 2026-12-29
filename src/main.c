@@ -16,6 +16,7 @@
 #include "legacy.h"
 #include "player.h"
 #include "power.h"
+#include "scan.h"
 #include "store.h"
 
 #include "ble/setup.h"
@@ -36,7 +37,7 @@
 
 #define BT_TIMEOUT_MS  (120 * 1000) // Bluetooth goes off when nobody connects
 
-enum { SCR_PLAY, SCR_CHARGE, SCR_BT, SCR_LIVE, SCR_BLANK };
+enum { SCR_PLAY, SCR_CHARGE, SCR_BT, SCR_LIVE, SCR_BLANK, SCR_TEST };
 
 static tmosTaskID task = INVALID_TASK_ID;
 static uint8_t screen;
@@ -44,7 +45,8 @@ static uint8_t bt_on;
 static uint8_t off_pending;
 static uint8_t brightness;
 static uint8_t ui_step;
-static volatile uint8_t console_cmd;
+static volatile uint8_t console_cmd, console_arg;
+static uint8_t test_pattern;
 static uint32_t late_steps; // steps left out because the main loop was late
 
 /* Screens */
@@ -102,7 +104,7 @@ static void show(uint8_t scr)
 		play_start();
 	} else {
 		disp_show();
-		if (scr == SCR_CHARGE || scr == SCR_BT)
+		if (scr == SCR_CHARGE || scr == SCR_BT || scr == SCR_TEST)
 			tmos_set_event(task, EV_UI);
 	}
 }
@@ -146,6 +148,56 @@ static void draw_bluetooth(void)
 			if (bits[r * row_bytes + c / 8] & (1 << (c & 7)))
 				v |= 1 << r;
 		fb[x + c] = v;
+	}
+}
+
+/*
+ * Test pictures for the levels of brightness, chosen on the console.
+ *   0  16 steps from left to right, all rows
+ *   1  the same steps, middle row only
+ *   2  middle row at level 15 everywhere; every other pair of columns has
+ *      all its other LEDs on as well
+ *   3  as 2 with the middle row at level 4
+ *   4  as 2, the other LEDs going on and off every second
+ *   5  as 3, the other LEDs going on and off every second
+ *   6  levels 0 to 15 as blocks of 2 columns, top half; bottom half the
+ *      same next to columns that are fully on
+ *   7  everything at level 1
+ *   8  everything at level 15
+ */
+static void draw_test(void)
+{
+	const int mid = LED_ROWS / 2;
+	int p = test_pattern;
+	int load_on = p < 4 || !(ui_step & 1);
+
+	memset(fbp, 0, sizeof(fbp));
+	for (int c = 0; c < LED_COLS; c++) {
+		int step = c * 16 / LED_COLS;
+		for (int r = 0; r < LED_ROWS; r++) {
+			int v = 0;
+			switch (p) {
+			case 0: v = step; break;
+			case 1: v = r == mid ? step : 0; break;
+			case 2: case 3: case 4: case 5:
+				if (r == mid)
+					v = (p & 1) ? 4 : 15;
+				else if ((c / 2) & 1)
+					v = load_on ? 15 : 0;
+				break;
+			case 6:
+				if (c < 32) {
+					if (r < 5)
+						v = c / 2;
+					else if (r > 5)
+						v = (c & 1) ? 15 : c / 2;
+				}
+				break;
+			case 7: v = 1; break;
+			default: v = 15;
+			}
+			disp_set_px(c, r, v);
+		}
 	}
 }
 
@@ -236,6 +288,7 @@ static void console_rx(uint8_t *buf, uint16_t len)
 {
 	if (len) {
 		console_cmd = buf[0];
+		console_arg = len > 1 ? buf[1] - '0' : 0;
 		tmos_set_event(task, EV_CONSOLE);
 	}
 }
@@ -279,6 +332,20 @@ static uint32_t stack_free(void)
 	return p - _ebss;
 }
 
+/*
+ * With on, the display interrupt may interrupt every other one, so that
+ * the lengths of its slices do not depend on what the others do.
+ */
+static void irq_priorities(int on)
+{
+	static const uint8_t others[] = {
+		TMR3_IRQn, USB_IRQn, BLEB_IRQn, BLEL_IRQn, RTC_IRQn, GPIO_A_IRQn
+	};
+	for (int i = 0; i < sizeof(others); i++)
+		PFIC_SetPriority(others[i], on ? 0x80 : 0x00);
+	PFIC_SetPriority(TMR0_IRQn, 0x00);
+}
+
 static void console(uint8_t cmd)
 {
 	static char line[160];
@@ -313,6 +380,25 @@ static void console(uint8_t cmd)
 		late_steps = 0;
 		break;
 	}
+	case 'g': // test picture
+		test_pattern = console_arg;
+		show(SCR_TEST);
+		p = put_u(p, "test picture ", test_pattern);
+		break;
+	case 'd': // 0: 20 mA drive above 5 LEDs, 1: always, 2: never
+		scan_drive = console_arg;
+		if (screen == SCR_TEST)
+			show(SCR_TEST);
+		p = put_u(p, "drive ", scan_drive);
+		break;
+	case 'q': // 1: the display interrupt may interrupt the others
+		irq_priorities(console_arg);
+		p = put_u(p, "display first ", console_arg);
+		break;
+	case 'x': // back to the messages
+		show_play();
+		p = put_s(p, "play");
+		break;
 	case 'm': {
 		// Is the data flash readable like memory? May crash if not.
 		__attribute__((aligned(4))) uint8_t a[64];
@@ -350,7 +436,7 @@ static void console(uint8_t cmd)
 		break;
 	}
 	default:
-		p = put_s(p, "s: status, r: refresh rate, m: test memory mapped data flash, p: test wake-up");
+		p = put_s(p, "s status, r refresh, gN test picture, dN drive, qN priority, x play, m, p");
 	}
 	p = put_s(p, "\r\n");
 	cdc_tx_poll((uint8_t *)line, p - line, 50);
@@ -373,7 +459,7 @@ static void handle_keys(uint8_t keys)
 		return;
 
 	if (keys & KEY1_SHORT) {
-		if (screen == SCR_CHARGE) {
+		if (screen == SCR_CHARGE || screen == SCR_TEST) {
 			show_play();
 		} else if (screen == SCR_PLAY) {
 			player_next();
@@ -434,6 +520,10 @@ static uint16_t app_task(tmosTaskID id, uint16_t events)
 			draw_charge();
 		} else if (screen == SCR_BT) {
 			draw_bluetooth();
+		} else if (screen == SCR_TEST) {
+			draw_test();
+			disp_show_levels();
+			tmos_start_task(task, EV_UI, MS(1000));
 		}
 		ui_step++;
 		if (screen == SCR_CHARGE || screen == SCR_BT) {
@@ -505,6 +595,7 @@ int main()
 	store_load();
 
 	ble_setup();
+	irq_priorities(1);
 	task = TMOS_ProcessEventRegister(app_task);
 	keys_on_event(keys_wake);
 	disp_on_tick(frame_tick);

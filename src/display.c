@@ -1,13 +1,21 @@
 /*
- * The display: one pair of columns after the other, 250 times a second.
+ * The display: one pair of columns after the other, 250 times a second,
+ * every LED at one of 16 levels.
  *
- * A picture is turned into port values once, by scan_build(). The interrupt
- * only writes them out. There are two sets of values: the one on the display
- * and the one that is being prepared, swapped between two pairs of columns.
+ * A pair of columns has a slot of 182 us. The slot is cut into 4 slices that
+ * are 1, 2, 4 and 8 units long. An LED of level L is lit in the slices whose
+ * bit is set in L. The unit is a fifteenth of the slot at full brightness
+ * and shorter below that; the rest of the slot is dark.
  *
- * TMR0 times one phase at a time and is restarted in every interrupt: a pair
- * is lit for a share of its slot that depends on the brightness, and dark
- * for the rest. TMR1 runs freely and is the clock for the animations.
+ * A picture is turned into port values once, by scan_build(): one set per
+ * slice. The interrupt only writes them out. There are two such pictures:
+ * the one on the display and the one that is being prepared, swapped between
+ * two slots.
+ *
+ * TMR0 times one slice at a time and is restarted in every interrupt. A
+ * slice too short for that is waited out inside the interrupt, on the
+ * counter of the same timer. TMR1 runs freely and is the clock for the
+ * animations.
  *
  * Based on the FOSSASIA Badge Magic firmware, Apache-2.0. See LICENSE.md.
  */
@@ -18,17 +26,21 @@
 
 #define REFRESH_HZ  250
 #define SLOT_CNT    (FREQ_SYS / (REFRESH_HZ * SCAN_PAIRS)) // timer counts
+#define UNITS       ((1 << PLANES) - 1)
+#define INLINE_MAX  1000       // slices shorter than this are waited out
+#define DARK_MIN    300        // a dark rest shorter than this is skipped
 #define CLOCK_MASK  0x03FFFFFF // the timers have 26 bits
 #define US          (FREQ_SYS / 1000000)
 
 uint16_t fb[LED_COLS];
+uint16_t fbp[PLANES][LED_COLS];
 
-static scan_slot_t tabs[2][SCAN_PAIRS];
-static volatile uint8_t front;       // set of values on the display
-static volatile uint8_t flip_now;    // swap at the next pair
+static scan_slot_t tabs[2][PLANES][SCAN_PAIRS];
+static volatile uint8_t front;       // picture on the display
+static volatile uint8_t flip_now;    // swap at the next slot
 static volatile uint8_t queued;      // swap at the next tick
 static volatile uint8_t starving;    // a tick came and nothing was queued
-static volatile uint32_t on_cnt = SLOT_CNT;
+static volatile uint32_t unit = SLOT_CNT / UNITS;
 
 static volatile uint32_t period;     // of the picture on the display, counts
 static volatile uint32_t queued_period;
@@ -38,9 +50,23 @@ static void (*on_tick)(void);
 
 static volatile uint32_t stat_refreshes, stat_max_wait;
 
+static void build(int levels)
+{
+	scan_slot_t (*t)[SCAN_PAIRS] = tabs[front ^ 1];
+	if (levels) {
+		for (int k = 0; k < PLANES; k++)
+			scan_build(fbp[k], t[k]);
+	} else {
+		scan_build(fb, t[0]);
+		for (int k = 1; k < PLANES; k++)
+			memcpy(t[k], t[0], sizeof(t[0]));
+	}
+}
+
 void disp_init(void)
 {
-	scan_build(fb, tabs[0]);
+	build(0);
+	front ^= 1;
 
 	R32_TMR1_CNT_END = CLOCK_MASK;
 	R8_TMR1_CTRL_MOD = RB_TMR_ALL_CLEAR;
@@ -54,13 +80,14 @@ void disp_init(void)
 void disp_clear(void)
 {
 	memset(fb, 0, sizeof(fb));
+	memset(fbp, 0, sizeof(fbp));
 }
 
 void disp_set_brightness(uint8_t level)
 {
 	if (level >= BRIGHTNESS_LEVELS)
 		level = BRIGHTNESS_LEVELS - 1;
-	on_cnt = SLOT_CNT * (level + 1) / BRIGHTNESS_LEVELS;
+	unit = SLOT_CNT * (level + 1) / BRIGHTNESS_LEVELS / UNITS;
 }
 
 void disp_on_tick(void (*cb)(void))
@@ -89,20 +116,30 @@ void disp_start_clock(uint32_t period_us)
 	PFIC_EnableIRQ(TMR0_IRQn);
 }
 
-void disp_show(void)
+static void show(int levels)
 {
 	queued = 0; // whatever was waiting is out of date
 	starving = 0;
-	scan_build(fb, tabs[front ^ 1]);
+	build(levels);
 	flip_now = 1;
 	// The interrupt takes it within one slot
 	for (int i = 0; i < 2000 && flip_now; i++)
 		DelayUs(1);
 }
 
+void disp_show(void)
+{
+	show(0);
+}
+
+void disp_show_levels(void)
+{
+	show(1);
+}
+
 void disp_queue(uint32_t period_us)
 {
-	scan_build(fb, tabs[front ^ 1]);
+	build(0);
 	queued_period = period_us * US;
 	queued = 1;
 }
@@ -114,6 +151,18 @@ uint32_t disp_take_ticks(void)
 	ticks = 0;
 	PFIC_EnableIRQ(TMR0_IRQn);
 	return n;
+}
+
+void disp_pause(void)
+{
+	PFIC_DisableIRQ(TMR0_IRQn);
+	R32_PA_DIR &= ~scan_mask_a;
+	R32_PB_DIR &= ~scan_mask_b;
+}
+
+void disp_resume(void)
+{
+	PFIC_EnableIRQ(TMR0_IRQn);
 }
 
 void disp_stats(uint32_t *refreshes, uint32_t *max_wait)
@@ -135,26 +184,57 @@ static void restart_timer(uint32_t cnt)
 	R8_TMR0_INT_FLAG = RB_TMR_IF_CYC_END;
 }
 
+// The pair is already lit: only which LEDs of it, and how strongly
+__HIGH_CODE
+static __attribute__((noinline)) void write_slice(
+			const scan_slot_t *s, uint32_t dir_a, uint32_t dir_b)
+{
+	R32_PA_PD_DRV = (R32_PA_PD_DRV & ~scan_mask_a) | (s->dir_a & s->strong);
+	R32_PB_PD_DRV = (R32_PB_PD_DRV & ~scan_mask_b) | (s->dir_b & s->strong);
+	R32_PA_DIR = dir_a | s->dir_a;
+	R32_PB_DIR = dir_b | s->dir_b;
+}
+
 __INTERRUPT
 __HIGH_CODE
 void TMR0_IRQHandler(void)
 {
-	static uint8_t pair, lit;
+	static uint8_t pair;   // pair of columns that is lit
+	static uint8_t slice;  // slice that starts with the next interrupt:
+	                       // 0 a new slot, PLANES the dark rest
+	static uint32_t lag;   // from the timer to the port write, in counts
 	static uint32_t last_time;
 
 	uint32_t wait = R32_TMR0_COUNT; // how late this interrupt is
-	uint32_t on = on_cnt;
+	uint32_t u = unit;
+	uint32_t dir_a = R32_PA_DIR & ~scan_mask_a;
+	uint32_t dir_b = R32_PB_DIR & ~scan_mask_b;
 
-	// End of the lit part of a slot: dark for the rest of it
-	if (lit && on < SLOT_CNT) {
-		restart_timer(SLOT_CNT - on);
-		R32_PA_DIR &= ~scan_mask_a;
-		R32_PB_DIR &= ~scan_mask_b;
-		lit = 0;
+	if (slice == PLANES) {
+		// The last slice is over
+		uint32_t dark = SLOT_CNT - UNITS * u;
+		slice = 0;
+		if (++pair >= SCAN_PAIRS) {
+			pair = 0;
+			stat_refreshes++;
+		}
+		if (dark >= DARK_MIN) {
+			restart_timer(dark);
+			R32_PA_DIR = dir_a;
+			R32_PB_DIR = dir_b;
+			return;
+		}
+	} else if (slice) {
+		// A slice long enough to be timed by the interrupt
+		restart_timer(u << slice);
+		write_slice(&tabs[front][slice][pair], dir_a, dir_b);
+		lag = wait + R32_TMR0_COUNT;
+		slice++;
 		return;
 	}
-	restart_timer(on);
-	lit = 1;
+
+	// A new slot
+	restart_timer(CLOCK_MASK);
 	if (wait > stat_max_wait)
 		stat_max_wait = wait;
 
@@ -188,22 +268,30 @@ void TMR0_IRQHandler(void)
 		flip_now = 0;
 	}
 
-	// Next pair of columns. All LED pins are released first, so that
-	// nothing of the pair before shows in this one.
-	const scan_slot_t *s = &tabs[front][pair];
-	uint32_t dir_a = R32_PA_DIR & ~scan_mask_a;
-	uint32_t dir_b = R32_PB_DIR & ~scan_mask_b;
+	// All LED pins are released first, so that nothing of the pair
+	// before shows in this one. Then the pin of this pair goes high.
+	scan_slot_t (*t)[SCAN_PAIRS] = tabs[front];
 	R32_PA_DIR = dir_a;
 	R32_PB_DIR = dir_b;
 	R32_PA_OUT = (R32_PA_OUT & ~scan_mask_a) | scan_high_a[pair];
 	R32_PB_OUT = (R32_PB_OUT & ~scan_mask_b) | scan_high_b[pair];
-	R32_PA_PD_DRV = (R32_PA_PD_DRV & ~scan_mask_a) | (s->dir_a & s->strong);
-	R32_PB_PD_DRV = (R32_PB_PD_DRV & ~scan_mask_b) | (s->dir_b & s->strong);
-	R32_PA_DIR = dir_a | s->dir_a;
-	R32_PB_DIR = dir_b | s->dir_b;
+	write_slice(&t[0][pair], dir_a, dir_b);
+	uint32_t start = R32_TMR0_COUNT;
 
-	if (++pair >= SCAN_PAIRS) {
-		pair = 0;
-		stat_refreshes++;
+	// Slices that are too short for an interrupt of their own
+	int k = 0;
+	while (k < PLANES - 1 && (u << k) < INLINE_MAX) {
+		start += u << k;
+		while (R32_TMR0_COUNT < start)
+			;
+		k++;
+		write_slice(&t[k][pair], dir_a, dir_b);
 	}
+
+	// Slice k is lit since start. The next interrupt ends it, and writes
+	// the ports lag counts after the timer has run out.
+	uint32_t rest = (u << k) - lag;
+	uint32_t gone = R32_TMR0_COUNT - start;
+	restart_timer(rest > gone + 50 ? rest - gone : 50);
+	slice = k + 1;
 }

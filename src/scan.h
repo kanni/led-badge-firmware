@@ -16,6 +16,10 @@ typedef struct {
 extern const uint32_t scan_mask_a, scan_mask_b;
 extern const uint32_t scan_high_a[SCAN_PAIRS], scan_high_b[SCAN_PAIRS];
 
+// When all driven pins of a pair switch from 5 mA to 20 mA
+enum { DRIVE_BY_COUNT, DRIVE_STRONG, DRIVE_WEAK };
+extern uint8_t scan_drive;
+
 // cols: 44 columns, bit 0 is the top row
 void scan_build(const uint16_t *cols, scan_slot_t *slots);
 
