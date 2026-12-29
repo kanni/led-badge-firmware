@@ -2,8 +2,13 @@
  * Plays the stored messages.
  *
  *   mode 0  scroll left, one column per step
- *   mode 5  animation: frames of 48 columns, of which 44 are shown
- *   other   fixed: frames of 48 columns, each one held for a while
+ *   mode 5  animation: frames of 48 columns, of which 44 are shown, one
+ *           frame per step
+ *   other   fixed: frames of 48 columns, each one held for 44 steps
+ *
+ * The length of a step is that of the original firmware, which is what the
+ * app shows in its preview: 3, 3.25, 5, 6, 7, 11.25, 18.75 and 37.5 steps a
+ * second for the speeds 0 to 7 (1 to 8 in the app).
  *
  * Based on the FOSSASIA Badge Magic firmware, Apache-2.0. See LICENSE.md.
  */
@@ -15,8 +20,12 @@
 #define MODE_ANIMATION   5
 
 #define FRAME_COLS       48 // a frame as it is stored: 6 blocks
-#define ANIMATION_STEPS  5  // steps a frame of an animation is shown
 #define FIXED_STEPS      LED_COLS
+
+// Microseconds per step
+static const uint32_t step_us[8] = {
+	333333, 307692, 200000, 166667, 142857, 88889, 53333, 26667
+};
 
 static uint8_t cur;       // message that is playing
 static uint8_t pinned;    // do not go on to the next message
@@ -50,7 +59,7 @@ static uint32_t idle_step(void)
 	disp_clear();
 	if (step++ & 1)
 		fb[LED_COLS / 2] = 1 << (LED_ROWS / 2);
-	return 500;
+	return 500000;
 }
 
 uint32_t player_step(void)
@@ -70,8 +79,7 @@ uint32_t player_step(void)
 		steps = m->cols + LED_COLS;
 		store_read_cols(m, (int)step - LED_COLS, LED_COLS, cols);
 	} else {
-		uint32_t hold = m->mode == MODE_ANIMATION ?
-					ANIMATION_STEPS : FIXED_STEPS;
+		uint32_t hold = m->mode == MODE_ANIMATION ? 1 : FIXED_STEPS;
 		uint32_t frames = (m->cols + FRAME_COLS - 1) / FRAME_COLS;
 		steps = frames * hold;
 		// A picture narrower than the display goes to the middle
@@ -88,6 +96,5 @@ uint32_t player_step(void)
 			cur = 0;
 	}
 
-	// As in the FOSSASIA firmware: 200 ms at speed 0 down to 25 ms at speed 7
-	return 200 - m->speed * 25;
+	return step_us[m->speed];
 }

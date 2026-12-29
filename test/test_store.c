@@ -114,7 +114,7 @@ int main(void)
 	store_load();
 	assert(store_count() == 0);
 	player_restart();
-	assert(player_step() == 500);
+	assert(player_step() == 500000);
 
 	// An animation of 10 frames at speed 8 and its guard message
 	for (int i = 0; i < 480; i++) a[i] = pix(0, i);
@@ -127,21 +127,19 @@ int main(void)
 	assert(!memcmp(flash, "wang", 5));          // went to slot A
 	player_restart();
 	for (int loop = 0; loop < 2; loop++) {
-		for (int f = 0; f < 10; f++)
-			for (int s = 0; s < 5; s++) {
-				assert(player_step() == 25);
-				expect_frame(0, f * 48, 480);
-			}
-		for (int f = 0; f < 4; f++)
-			for (int s = 0; s < 5; s++) {
-				player_step();
-				expect_frame(1, f * 48, 192);
-			}
+		for (int f = 0; f < 10; f++) {
+			assert(player_step() == 26667);
+			expect_frame(0, f * 48, 480);
+		}
+		for (int f = 0; f < 4; f++) {
+			player_step();
+			expect_frame(1, f * 48, 192);
+		}
 	}
 
 	// KEY1: stay on message 0, then on message 1, then all again
 	player_next();
-	for (int s = 0; s < 10 * 5 + 1; s++) player_step();
+	for (int s = 0; s < 10 + 1; s++) player_step();
 	expect_frame(0, 0, 480);
 	player_next();
 	player_step();
@@ -167,7 +165,7 @@ int main(void)
 	assert(!memcmp(flash + STORE_SLOT_SIZE, "wang", 5) && flash[0] == 0xFF);
 	player_restart();
 	for (int s = 0; s < 160 + 44; s++) {
-		assert(player_step() == 200 - 3 * 25);
+		assert(player_step() == 166667);
 		expect_frame(2, s - 44, 160);
 	}
 	player_step();
@@ -199,7 +197,7 @@ int main(void)
 	assert(store_msg(0)->cols == max_blocks * 8);
 	player_restart();
 	int frames = (max_blocks * 8 + 47) / 48;
-	for (int s = 0; s < (frames - 1) * 5 + 1; s++) player_step();
+	for (int s = 0; s < frames; s++) player_step();
 	expect_frame(0, (frames - 1) * 48, max_blocks * 8);
 	up_start();
 	up_add(a, (max_blocks + 1) * 8, 5, 4);

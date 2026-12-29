@@ -27,7 +27,7 @@
 #define MS(ms) ((ms) * 8 / 5) // to TMOS ticks of 625 us
 
 #define EV_KEYS        (1 << 0)
-#define EV_STEP        (1 << 1) // next step of the player
+#define EV_STEP        (1 << 1) // the frame clock ticked
 #define EV_UI          (1 << 2) // next step of the charging and Bluetooth screens
 #define EV_BT_TIMEOUT  (1 << 3)
 #define EV_UPLOADED    (1 << 4)
@@ -48,17 +48,35 @@ static volatile uint8_t console_cmd;
 
 /* Screens */
 
+// Runs in the display interrupt, once per step of the player
+static void frame_tick(void)
+{
+	tmos_set_event(task, EV_STEP);
+}
+
+// Usually one step. More if the main loop was held up: the steps in between
+// are left out, so that the animation stays in time.
+static void play_steps(uint32_t n)
+{
+	uint32_t us = 0;
+	flash_lock();
+	while (n--)
+		us = player_step();
+	flash_unlock();
+	disp_frame_clock(us, 0);
+}
+
 static void show(uint8_t scr)
 {
 	screen = scr;
 	ui_step = 0;
-	tmos_stop_task(task, EV_STEP);
+	disp_frame_clock(0, 1);
 	tmos_stop_task(task, EV_UI);
 	tmos_clear_event(task, EV_STEP | EV_UI);
 	disp_clear();
 
 	if (scr == SCR_PLAY)
-		tmos_set_event(task, EV_STEP);
+		play_steps(1);
 	else if (scr == SCR_CHARGE || scr == SCR_BT)
 		tmos_set_event(task, EV_UI);
 }
@@ -331,12 +349,9 @@ static uint16_t app_task(tmosTaskID id, uint16_t events)
 	}
 
 	if (events & EV_STEP) {
-		if (screen == SCR_PLAY) {
-			flash_lock();
-			uint32_t ms = player_step();
-			flash_unlock();
-			tmos_start_task(task, EV_STEP, MS(ms));
-		}
+		uint32_t n = disp_take_ticks();
+		if (screen == SCR_PLAY && n)
+			play_steps(n);
 		return events ^ EV_STEP;
 	}
 
@@ -421,6 +436,7 @@ int main()
 	ble_setup();
 	task = TMOS_ProcessEventRegister(app_task);
 	keys_on_event(keys_wake);
+	disp_on_tick(frame_tick);
 
 	if (bootloader_missed())
 		tmos_start_reload_task(task, EV_BOOT_LEGACY, MS(200));
