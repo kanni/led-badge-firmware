@@ -30,10 +30,20 @@ are gone. Licence: Apache-2.0, see [LICENSE.md](LICENSE.md).
 
 ## What it plays
 
-Uploads in the format of the original firmware, from the app or any other
-Badge Magic client: up to 8 messages in the modes "scroll left", "fixed" and
-"animation". They are stored in data flash and played from there.
-[docs/PROTOCOL.md](docs/PROTOCOL.md) has the details for app developers.
+- **Animations from the app's new upload:** several clips, each with its own
+  frame time, with 16 levels of brightness per LED or just on and off. Up
+  to 465 frames with levels or 1395 without. They are stored in program
+  flash and played from there.
+- **Uploads in the format of the original firmware,** from the app or any
+  other Badge Magic client: up to 8 messages in the modes "scroll left",
+  "fixed" and "animation", stored in data flash.
+
+Whatever was uploaded last plays. [docs/PROTOCOL.md](docs/PROTOCOL.md) has
+both formats, exact to the byte.
+
+The display is refreshed 241 times a second. All LEDs are equally bright
+whatever their neighbours show, which on this board takes some doing: see
+[docs/HARDWARE.md](docs/HARDWARE.md).
 
 ## Build and flash
 
@@ -49,8 +59,9 @@ Every push is built by GitHub Actions and published under Releases as the
 prerelease `preview-<branch>`, with size and SHA-256.
 
 `test/run.sh` runs the tests of the storage and playback code on the host.
-`tools/badge.py` uploads test patterns over USB and shows the firmware's
-status.
+`tools/badge.py` uploads test patterns over USB and talks to the firmware's
+console on the USB serial port; `tools/ble.py` uploads over Bluetooth as the
+app does.
 
 ## More
 

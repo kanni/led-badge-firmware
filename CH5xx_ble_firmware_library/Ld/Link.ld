@@ -2,7 +2,7 @@ ENTRY( _start )
 
 MEMORY
 {
-	FLASH (rx) : ORIGIN = 0x00000000, LENGTH = 448K
+	FLASH (rx) : ORIGIN = 0x00000000, LENGTH = 208K /* the rest holds animations, see src/clips.h */
 	RAM (xrw) : ORIGIN = 0x20003800, LENGTH = 32K
 }
 

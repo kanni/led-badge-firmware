@@ -61,6 +61,7 @@ src/scan.c \
 src/keys.c \
 src/power.c \
 src/store.c \
+src/clips.c \
 src/player.c \
 src/legacy.c \
 src/ble/profile/legacy.c \

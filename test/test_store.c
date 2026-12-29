@@ -12,41 +12,21 @@
 #include "../src/player.h"
 #include "../src/display.h"
 
-static uint8_t flash[0x8000];
+extern uint8_t flash[0x8000];
 static uint32_t now;
 static int done;
 uint16_t fb[LED_COLS];
 
 void disp_clear(void) { memset(fb, 0, sizeof(fb)); }
-void disp_pause(void) {}
-void disp_resume(void) {}
+
+static uint32_t step(void)
+{
+	frame_t f;
+	player_step(&f);
+	assert(f.px == fb && !f.levels);
+	return f.us;
+}
 uint32_t TMOS_GetSystemClock(void) { return now; }
-
-uint32_t EEPROM_READ(uint32_t addr, void *buf, uint32_t len)
-{
-	assert(addr + len <= sizeof(flash));
-	memcpy(buf, flash + addr, len);
-	return 0;
-}
-
-// Flash can only clear bits
-uint32_t EEPROM_WRITE(uint32_t addr, void *buf, uint32_t len)
-{
-	assert(addr + len <= sizeof(flash));
-	for (uint32_t i = 0; i < len; i++) {
-		assert(flash[addr + i] == 0xFF); // every byte is written once
-		flash[addr + i] &= ((uint8_t *)buf)[i];
-	}
-	return 0;
-}
-
-uint32_t EEPROM_ERASE(uint32_t addr, uint32_t len)
-{
-	assert(addr % EEPROM_PAGE_SIZE == 0 && len % EEPROM_PAGE_SIZE == 0);
-	assert(addr + len <= sizeof(flash));
-	memset(flash + addr, 0xFF, len);
-	return 0;
-}
 
 static void on_done(void) { done++; }
 
@@ -116,7 +96,7 @@ int main(void)
 	store_load();
 	assert(store_count() == 0);
 	player_restart();
-	assert(player_step() == 500000);
+	assert(step() == 500000);
 
 	// An animation of 10 frames at speed 8 and its guard message
 	for (int i = 0; i < 480; i++) a[i] = pix(0, i);
@@ -130,24 +110,24 @@ int main(void)
 	player_restart();
 	for (int loop = 0; loop < 2; loop++) {
 		for (int f = 0; f < 10; f++) {
-			assert(player_step() == 26667);
+			assert(step() == 26667);
 			expect_frame(0, f * 48, 480);
 		}
 		for (int f = 0; f < 4; f++) {
-			player_step();
+			step();
 			expect_frame(1, f * 48, 192);
 		}
 	}
 
 	// KEY1: stay on message 0, then on message 1, then all again
 	player_next();
-	for (int s = 0; s < 10 + 1; s++) player_step();
+	for (int s = 0; s < 10 + 1; s++) step();
 	expect_frame(0, 0, 480);
 	player_next();
-	player_step();
+	step();
 	expect_frame(1, 0, 192);
 	player_next();
-	player_step();
+	step();
 	expect_frame(0, 0, 480);
 
 	// An upload that breaks off leaves everything as it was
@@ -167,10 +147,10 @@ int main(void)
 	assert(!memcmp(flash + STORE_SLOT_SIZE, "wang", 5) && flash[0] == 0xFF);
 	player_restart();
 	for (int s = 0; s < 160 + 44; s++) {
-		assert(player_step() == 166667);
+		assert(step() == 166667);
 		expect_frame(2, s - 44, 160);
 	}
-	player_step();
+	step();
 	expect_frame(2, -44, 160);                  // starts again
 
 	// The next upload goes to slot A again. A still picture of 2 frames.
@@ -179,15 +159,15 @@ int main(void)
 	assert(up_send(-1) == 0 && done == 3);
 	assert(!memcmp(flash, "wang", 5) && flash[STORE_SLOT_SIZE] == 0xFF);
 	player_restart();
-	for (int s = 0; s < 44; s++) { player_step(); expect_frame(0, 0, 96); }
-	for (int s = 0; s < 44; s++) { player_step(); expect_frame(0, 48, 96); }
+	for (int s = 0; s < 44; s++) { step(); expect_frame(0, 0, 96); }
+	for (int s = 0; s < 44; s++) { step(); expect_frame(0, 48, 96); }
 
 	// A picture narrower than the display is centred
 	up_start();
 	up_add(a, 16, 4, 0);
 	assert(up_send(-1) == 0 && done == 4);
 	player_restart();
-	player_step();
+	step();
 	expect_frame(0, -14, 16);
 
 	// The largest upload that fits, and one block more, which is refused
@@ -199,7 +179,7 @@ int main(void)
 	assert(store_msg(0)->cols == max_blocks * 8);
 	player_restart();
 	int frames = (max_blocks * 8 + 47) / 48;
-	for (int s = 0; s < frames; s++) player_step();
+	for (int s = 0; s < frames; s++) step();
 	expect_frame(0, (frames - 1) * 48, max_blocks * 8);
 	up_start();
 	up_add(a, (max_blocks + 1) * 8, 5, 4);
@@ -208,9 +188,15 @@ int main(void)
 	assert(store_msg(0)->cols == max_blocks * 8);
 
 	// Settings
-	assert(settings_brightness() == 3);
-	settings_save_brightness(1);
-	assert(settings_brightness() == 1);
+	settings_t set;
+	settings_load(&set);
+	assert(set.brightness == 3 && set.source == 0);
+	set.brightness = 1;
+	set.source = 1;
+	settings_save(&set);
+	memset(&set, 0, sizeof(set));
+	settings_load(&set);
+	assert(set.brightness == 1 && set.source == 1);
 
 	printf("ok\n");
 	return 0;

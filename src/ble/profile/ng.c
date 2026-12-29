@@ -56,8 +56,10 @@ static bStatus_t write_handler(uint16 connHandle, gattAttribute_t *pAttr,
 	if (uuid == RxCharUUID) {
 		if (len < 1)
 			return bleInvalidRange;
-		uint8_t ret = app_command(pValue, len);
-		ng_notify(&ret, 1); // result for the app
+		uint8_t reply[APP_REPLY_MAX];
+		int n = app_command(pValue, len, reply);
+		if (n)
+			ng_notify(reply, n);
 		return SUCCESS;
 	}
 

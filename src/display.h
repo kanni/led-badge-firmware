@@ -24,9 +24,11 @@ static inline void disp_set_px(int col, int row, int level)
 	*b = row & 1 ? (*b & 0x0F) | level << 4 : (*b & 0xF0) | level;
 }
 
-// Puts the picture on the display now
-void disp_show(void);        // fb
-void disp_show_levels(void); // fbl
+// Puts a picture on the display now. It may be fb or fbl, or lie in flash
+// in the same form: levels says which of the two.
+void disp_show_px(const void *px, int levels);
+static inline void disp_show(void) { disp_show_px(fb, 0); }
+static inline void disp_show_levels(void) { disp_show_px(fbl, 1); }
 void disp_refresh(void);     // what was shown last, with the current settings
 
 /*
@@ -40,7 +42,7 @@ void disp_refresh(void);     // what was shown last, with the current settings
  */
 void disp_start_clock(uint32_t period_us);
 void disp_stop_clock(void);
-void disp_queue(uint32_t period_us);     // fb is the next picture
+void disp_queue_px(const void *px, int levels, uint32_t period_us);
 void disp_on_tick(void (*cb)(void));
 uint32_t disp_take_ticks(void);          // ticks since the last call
 

@@ -162,6 +162,84 @@ def demo(spec):
     sys.exit("unknown demo " + name)
 
 
+# --- Animations for the new upload, see docs/PROTOCOL.md ---
+
+def frame_1bpp(cols):
+    """44 columns as words, bit 0 on top -> 88 bytes"""
+    return b"".join(c.to_bytes(2, "little") for c in cols)
+
+
+def frame_4bpp(px):
+    """px[col][row] with levels 0..15 -> 264 bytes"""
+    out = bytearray()
+    for col in px:
+        col = list(col) + [0]
+        for r in range(0, 12, 2):
+            out.append(col[r] | col[r + 1] << 4)
+    return bytes(out)
+
+
+def container(clips):
+    """clips: list of (frames as bytes, bits per LED, ms per frame, repeats)"""
+    head = bytearray(b"LBA1" + bytes([1, len(clips), 0, 0]))
+    offs = (8 + 12 * len(clips) + 3) & ~3
+    body = b""
+    for frames, bpp, ms, repeat in clips:
+        size = 88 if bpp == 1 else 264
+        assert len(frames) % size == 0
+        head += offs.to_bytes(4, "little") + (len(frames) // size).to_bytes(2, "little")
+        head += ms.to_bytes(2, "little") + bytes([bpp, repeat, 0, 0])
+        body += frames
+        offs += len(frames)
+    return bytes(head) + bytes(-len(head) % 4) + body
+
+
+def clip_demo(spec):
+    import math
+    name, *args = spec.split(":")
+    args = [int(a) for a in args]
+    if name == "wave":      # 16 levels: a soft wave that travels
+        n = args[0] if args else 60
+        ms = args[1] if len(args) > 1 else 33
+        fr = b""
+        for f in range(n):
+            px = [[round(7.5 + 7.5 * math.sin(2 * math.pi * (c / 22 + r / 30 - f / n)))
+                   for r in range(H)] for c in range(W)]
+            fr += frame_4bpp(px)
+        return container([(fr, 4, ms, 1)])
+    if name == "ball":      # 16 levels: a glowing ball that bounces
+        n = args[0] if args else 88
+        ms = args[1] if len(args) > 1 else 27
+        fr = b""
+        for f in range(n):
+            x = abs((f * 86 / n) % 86 - 43)
+            y = 5 + 4 * math.sin(2 * math.pi * f * 3 / n)
+            px = [[max(0, min(15, round(15 - 3.2 * math.hypot(c - x, (r - y) * 1.3))))
+                   for r in range(H)] for c in range(W)]
+            fr += frame_4bpp(px)
+        return container([(fr, 4, ms, 1)])
+    if name == "sweep":     # on/off: a column sweeping across
+        n = args[0] if args else 44
+        ms = args[1] if len(args) > 1 else 27
+        fr = b"".join(frame_1bpp([0x7FF if c == f % W else 0 for c in range(W)])
+                      for f in range(n))
+        return container([(fr, 1, ms, 1)])
+    if name == "mix":       # three clips in turn
+        a = clip_demo("ball")[20:]
+        b = clip_demo("sweep")[20:]
+        c = clip_demo("wave")[20:]
+        return container([(a, 4, 27, 2), (b, 1, 27, 3), (c, 4, 33, 2)])
+    if name == "long":      # as many frames of 16 levels as fit
+        n = (122864 - 20) // 264
+        fr = b""
+        for f in range(n):
+            px = [[(c + r + f) % 16 if (c + f // 4) % 11 > 2 else 0
+                   for r in range(H)] for c in range(W)]
+            fr += frame_4bpp(px)
+        return container([(fr, 4, 40, 1)])
+    sys.exit("unknown clip " + name)
+
+
 def send(data):
     fd = os.open(find_hid(), os.O_WRONLY)
     t0 = time.time()

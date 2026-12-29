@@ -11,6 +11,7 @@
 #include "CH58xBLE_LIB.h"
 
 #include "app.h"
+#include "clips.h"
 #include "display.h"
 #include "keys.h"
 #include "legacy.h"
@@ -37,13 +38,14 @@
 
 #define BT_TIMEOUT_MS  (120 * 1000) // Bluetooth goes off when nobody connects
 
-enum { SCR_PLAY, SCR_CHARGE, SCR_BT, SCR_LIVE, SCR_BLANK, SCR_TEST };
+enum { SCR_PLAY, SCR_CHARGE, SCR_BT, SCR_LIVE, SCR_BLANK, SCR_TEST, SCR_UPLOAD };
 
 static tmosTaskID task = INVALID_TASK_ID;
 static uint8_t screen;
 static uint8_t bt_on;
 static uint8_t off_pending;
-static uint8_t brightness;
+static settings_t settings;
+static uint32_t upload_start, upload_ms, upload_bytes;
 static uint8_t ui_step;
 static volatile uint8_t console_cmd, console_arg;
 static uint8_t test_pattern;
@@ -57,21 +59,22 @@ static void frame_tick(void)
 	tmos_set_event(task, EV_STEP);
 }
 
-static uint32_t draw_step(void)
+static void draw_step(frame_t *f)
 {
 	flash_lock();
-	uint32_t us = player_step();
+	player_step(f);
 	flash_unlock();
-	return us;
 }
 
 // Shows the first step and has the second one ready for its time
 static void play_start(void)
 {
-	uint32_t us = draw_step();
-	disp_show();
-	disp_start_clock(us);
-	disp_queue(draw_step());
+	frame_t f;
+	draw_step(&f);
+	disp_show_px(f.px, f.levels);
+	disp_start_clock(f.us);
+	draw_step(&f);
+	disp_queue_px(f.px, f.levels, f.us);
 }
 
 /*
@@ -82,13 +85,15 @@ static void play_start(void)
  */
 static void play_steps(uint32_t n)
 {
+	frame_t f;
 	if (n > 1) {
 		late_steps += n - 1;
 		while (--n)
-			draw_step();
-		disp_show();
+			draw_step(&f);
+		disp_show_px(f.px, f.levels);
 	}
-	disp_queue(draw_step());
+	draw_step(&f);
+	disp_queue_px(f.px, f.levels, f.us);
 }
 
 static void show(uint8_t scr)
@@ -236,7 +241,8 @@ void app_ble_connected(void)
 
 void app_ble_disconnected(void)
 {
-	if (screen == SCR_LIVE)
+	clips_abort(); // what was played before the upload plays on
+	if (screen == SCR_LIVE || screen == SCR_UPLOAD)
 		show_play();
 	if (bt_on) {
 		ble_enable_advertise();
@@ -244,13 +250,129 @@ void app_ble_disconnected(void)
 	}
 }
 
+static uint32_t le32(const uint8_t *p)
+{
+	return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+static void put_le32(uint8_t *p, uint32_t v)
+{
+	p[0] = v;
+	p[1] = v >> 8;
+	p[2] = v >> 16;
+	p[3] = v >> 24;
+}
+
+static void set_source(uint8_t source)
+{
+	player_set_source(source);
+	if (settings.source != source) {
+		settings.source = source;
+		flash_lock();
+		settings_save(&settings);
+		flash_unlock();
+	}
+}
+
+// A bar that grows from left to right with the upload
+static void draw_upload(void)
+{
+	uint32_t total, pos = clips_progress(&total);
+	int cols = total ? pos * LED_COLS / total : 0;
+	disp_clear();
+	for (int c = 0; c < LED_COLS; c++)
+		fb[c] = c <= cols ? 0x07 << 4 : 1 << 5;
+	disp_show();
+}
+
 /*
- * Commands on F057. Only the live mode for now:
+ * The upload of animations on F057, see docs/PROTOCOL.md:
+ *   10                        what can you do
+ *   11 size crc               begin
+ *   12 offset data ...        data, answered only if something is wrong
+ *   13                        commit
+ *   14                        abort
+ */
+static int upload_command(const uint8_t *val, uint16_t len, uint8_t *reply)
+{
+	static uint32_t drawn;
+	uint8_t status = CLIPS_BAD_ARG;
+
+	reply[0] = val[0];
+	switch (val[0]) {
+	case 0x10:
+		reply[1] = 0;
+		reply[2] = 1;      // protocol version
+		reply[3] = LEVELS;
+		reply[4] = APP_WRITE_MAX & 0xFF;
+		reply[5] = APP_WRITE_MAX >> 8;
+		put_le32(reply + 6, CLIPS_MAX_SIZE);
+		memcpy(reply + 10, VERSION, 8);
+		return 18;
+
+	case 0x11:
+		if (len == 9)
+			status = clips_begin(le32(val + 1), le32(val + 5));
+		if (status == CLIPS_OK) {
+			upload_start = TMOS_GetSystemClock();
+			drawn = 0;
+			ble_request_fast_link();
+			if (screen != SCR_BLANK) {
+				show(SCR_UPLOAD);
+				draw_upload();
+			}
+		}
+		break;
+
+	case 0x12: {
+		uint32_t expected = 0;
+		if (len > 5)
+			status = clips_data(le32(val + 1), val + 5, len - 5, &expected);
+		if (status == CLIPS_OK) {
+			if (screen == SCR_UPLOAD && expected - drawn >= 2048) {
+				drawn = expected;
+				draw_upload();
+			}
+			return 0;
+		}
+		put_le32(reply + 2, expected);
+		reply[1] = status;
+		return 6;
+	}
+
+	case 0x13: {
+		uint32_t total;
+		clips_progress(&total);
+		status = clips_commit();
+		if (status == CLIPS_OK) {
+			upload_bytes = total;
+			upload_ms = (TMOS_GetSystemClock() - upload_start) * 5 / 8;
+			set_source(SOURCE_CLIPS);
+		}
+		if (screen == SCR_UPLOAD)
+			show_play();
+		break;
+	}
+
+	case 0x14:
+		clips_abort();
+		if (screen == SCR_UPLOAD)
+			show_play();
+		status = CLIPS_OK;
+		break;
+	}
+	reply[1] = status;
+	return 2;
+}
+
+/*
+ * Commands on F057. The live mode:
  *   02 00      enter: the display shows what the app sends
  *   02 01      leave
  *   03 + 88    one frame: 44 columns, 16 bit little endian, bit 0 on top
+ * They are answered with one byte: 00 done, FF refused.
  */
-uint8_t app_command(const uint8_t *val, uint16_t len)
+static uint8_t live_command(const uint8_t *val, uint16_t len)
 {
 	if (val[0] == 0x02 && len >= 2) {
 		if (val[1] == 0x00) {
@@ -274,6 +396,14 @@ uint8_t app_command(const uint8_t *val, uint16_t len)
 		return 0;
 	}
 	return 0xFF;
+}
+
+int app_command(const uint8_t *val, uint16_t len, uint8_t *reply)
+{
+	if (val[0] >= 0x10 && val[0] <= 0x14)
+		return upload_command(val, len, reply);
+	reply[0] = live_command(val, len);
+	return 1;
 }
 
 /* Uploads */
@@ -366,7 +496,9 @@ static void console(uint8_t cmd)
 		p = put_u(p, " bt=", bt_on);
 		p = put_u(p, " conn=", ble_connected());
 		p = put_u(p, " msgs=", store_count());
-		p = put_u(p, " bright=", brightness);
+		p = put_u(p, " clips=", clips_count());
+		p = put_u(p, " src=", settings.source);
+		p = put_u(p, " bright=", settings.brightness);
 		p = put_u(p, " batt=", batt_raw());
 		p = put_u(p, " chg=", charging());
 		p = put_u(p, " rst=", R8_RESET_STATUS & RB_RESET_FLAG);
@@ -435,6 +567,12 @@ static void console(uint8_t cmd)
 		show_play();
 		p = put_s(p, "play");
 		break;
+	case 'f': // flash timing and the last upload
+		p = put_u(p, "erase_us=", clips_erase_cycles / 60);
+		p = put_u(p, " write_us=", clips_write_cycles / 60);
+		p = put_u(p, " upload_bytes=", upload_bytes);
+		p = put_u(p, " upload_ms=", upload_ms);
+		break;
 	case 'm': {
 		// Is the data flash readable like memory? May crash if not.
 		__attribute__((aligned(4))) uint8_t a[64];
@@ -472,7 +610,7 @@ static void console(uint8_t cmd)
 		break;
 	}
 	default:
-		p = put_s(p, "s r gN uN lN kN cN dN qN bN x m p");
+		p = put_s(p, "s r f gN uN lN kN cN dN qN bN x m p");
 	}
 	p = put_s(p, "\r\n");
 	cdc_tx_poll((uint8_t *)line, p - line, 50);
@@ -503,11 +641,11 @@ static void handle_keys(uint8_t keys)
 		}
 	}
 	if (keys & KEY1_LONG) {
-		brightness = (brightness + 1) % BRIGHTNESS_LEVELS;
-		disp_set_brightness(brightness);
+		settings.brightness = (settings.brightness + 1) % BRIGHTNESS_LEVELS;
+		disp_set_brightness(settings.brightness);
 		disp_refresh();
 		flash_lock();
-		settings_save_brightness(brightness);
+		settings_save(&settings);
 		flash_unlock();
 	}
 	if (keys & KEY2_SHORT) {
@@ -577,6 +715,8 @@ static uint16_t app_task(tmosTaskID id, uint16_t events)
 	}
 
 	if (events & EV_UPLOADED) {
+		// A legacy upload is complete
+		set_source(SOURCE_MESSAGES);
 		if (screen != SCR_LIVE && screen != SCR_BLANK)
 			show_play();
 		return events ^ EV_UPLOADED;
@@ -626,8 +766,10 @@ int main()
 	cdc_onWrite(console_rx);
 	usb_start();
 
-	brightness = settings_brightness();
-	disp_set_brightness(brightness);
+	settings_load(&settings);
+	disp_set_brightness(settings.brightness);
+	clips_load();
+	player_set_source(settings.source);
 	disp_init();
 	store_load();
 

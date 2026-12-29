@@ -144,23 +144,30 @@ int store_commit(const uint8_t *header)
 	return 0;
 }
 
-/* Settings: 'L' 'B', brightness, ~brightness */
+/* Settings: 'L' 'S', brightness, source, check, 0, 0, 0 */
 
-uint8_t settings_brightness(void)
+void settings_load(settings_t *s)
 {
-	__attribute__((aligned(4))) uint8_t s[4];
-	EEPROM_READ(SETTINGS_ADDR, s, 4);
-	if (s[0] == 'L' && s[1] == 'B' && s[2] < BRIGHTNESS_LEVELS
-				&& s[3] == (uint8_t)~s[2])
-		return s[2];
-	return BRIGHTNESS_LEVELS - 1;
+	__attribute__((aligned(4))) uint8_t b[8];
+	EEPROM_READ(SETTINGS_ADDR, b, sizeof(b));
+	if (b[0] == 'L' && b[1] == 'S' && b[2] < BRIGHTNESS_LEVELS && b[3] < 2
+				&& b[4] == (uint8_t)~(b[2] + b[3])) {
+		s->brightness = b[2];
+		s->source = b[3];
+	} else {
+		s->brightness = BRIGHTNESS_LEVELS - 1;
+		s->source = 0;
+	}
 }
 
-void settings_save_brightness(uint8_t level)
+void settings_save(const settings_t *s)
 {
-	__attribute__((aligned(4))) uint8_t s[4] = { 'L', 'B', level, ~level };
+	__attribute__((aligned(4))) uint8_t b[8] = {
+		'L', 'S', s->brightness, s->source,
+		(uint8_t)~(s->brightness + s->source)
+	};
 	disp_pause();
 	EEPROM_ERASE(SETTINGS_ADDR, EEPROM_PAGE_SIZE);
-	EEPROM_WRITE(SETTINGS_ADDR, s, 4);
+	EEPROM_WRITE(SETTINGS_ADDR, b, sizeof(b));
 	disp_resume();
 }

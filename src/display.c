@@ -80,18 +80,20 @@ static scan_cfg_t cfg = {
 	.drive = DRIVE_STRONG,
 };
 
-static void build(int levels)
+static void build(const void *px, int levels)
 {
 	scan_state_t (*t)[SCAN_STATES] = tabs[front ^ 1];
+	const uint16_t *mono = px;
+	const uint8_t (*nibbles)[(LED_ROWS + 1) / 2] = px;
 	uint8_t lv[SCAN_LEDS];
 
 	for (int p = 0; p < SCAN_PAIRS; p++) {
 		for (int j = 0; j < SCAN_LEDS; j++) {
 			int col = 2 * p + (j & 1), row = j >> 1;
 			if (levels)
-				lv[j] = fbl[col][row >> 1] >> (row & 1 ? 4 : 0) & 15;
+				lv[j] = nibbles[col][row >> 1] >> (row & 1 ? 4 : 0) & 15;
 			else
-				lv[j] = (fb[col] >> row & 1) ? LEVELS - 1 : 0;
+				lv[j] = (mono[col] >> row & 1) ? LEVELS - 1 : 0;
 		}
 		scan_build_pair(p, lv, t[p], &cfg);
 	}
@@ -100,7 +102,7 @@ static void build(int levels)
 void disp_init(void)
 {
 	memcpy(cfg.light, curves[CURVE_DEFAULT], sizeof(cfg.light));
-	build(0);
+	build(fb, 0);
 	front ^= 1;
 
 	R32_TMR1_CNT_END = CLOCK_MASK;
@@ -169,40 +171,32 @@ void disp_start_clock(uint32_t period_us)
 	PFIC_EnableIRQ(TMR0_IRQn);
 }
 
-static uint8_t shown_levels; // the picture on the display came from fbl
+static const void *shown_px = fb;
+static uint8_t shown_levels;
 
-static void show(int levels)
+void disp_show_px(const void *px, int levels)
 {
+	shown_px = px;
 	shown_levels = levels;
 	queued = 0; // whatever was waiting is out of date
 	starving = 0;
-	build(levels);
+	build(px, levels);
 	flip_now = 1;
 	// The interrupt takes it within one slot
 	for (int i = 0; i < 2000 && flip_now; i++)
 		DelayUs(1);
 }
 
-void disp_show(void)
-{
-	show(0);
-}
-
-void disp_show_levels(void)
-{
-	show(1);
-}
-
 // After a change of brightness: the same picture again
 void disp_refresh(void)
 {
 	if (!period)
-		show(shown_levels);
+		disp_show_px(shown_px, shown_levels);
 }
 
-void disp_queue(uint32_t period_us)
+void disp_queue_px(const void *px, int levels, uint32_t period_us)
 {
-	build(0);
+	build(px, levels);
 	queued_period = period_us * US;
 	queued = 1;
 }

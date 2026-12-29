@@ -3,6 +3,8 @@
 
   ble.py scan                  list badges in range
   ble.py upload <demo>         legacy upload on FEE1, <demo> as in badge.py
+  ble.py clips <demo|file> [r] new upload on F057: wave, ball, sweep, mix, long
+                               or a file with a container. r: write with response
   ble.py live [seconds]        live mode on F057: a column sweeping across
 
 Switch Bluetooth on with KEY2 first.
@@ -50,6 +52,45 @@ async def upload(spec):
     await client.disconnect()
 
 
+async def clips(spec, with_response=False):
+    import zlib
+    data = badge.clip_demo(spec) if not os.path.exists(spec) else open(spec, "rb").read()
+    client = await connect()
+    answers = asyncio.Queue()
+    await client.start_notify(F056, lambda _, d: answers.put_nowait(bytes(d)))
+
+    async def ask(cmd):
+        await client.write_gatt_char(F057, cmd, response=True)
+        while True:
+            a = await asyncio.wait_for(answers.get(), 10)
+            if a[0] == cmd[0]:
+                return a
+            print("  badge:", a.hex())
+
+    caps = await ask(b"\x10")
+    largest = int.from_bytes(caps[4:6], "little")
+    print("protocol %d, %d levels, largest write %d, room for %d bytes, firmware %s"
+          % (caps[2], caps[3], largest, int.from_bytes(caps[6:10], "little"),
+             caps[10:18].decode(errors="replace")))
+    largest = min(largest, client.mtu_size - 3)
+    a = await ask(b"\x11" + len(data).to_bytes(4, "little")
+                  + zlib.crc32(data).to_bytes(4, "little"))
+    if a[1]:
+        sys.exit("begin refused: %d" % a[1])
+    t0 = time.time()
+    step = largest - 5
+    for o in range(0, len(data), step):
+        await client.write_gatt_char(F057, b"\x12" + o.to_bytes(4, "little") + data[o:o + step],
+                                     response=with_response)
+        if not answers.empty():
+            sys.exit("data refused: " + answers.get_nowait().hex())
+    a = await ask(b"\x13")
+    dt = time.time() - t0
+    print("commit: %d. %d bytes in %.2f s, %.0f bytes/s, pieces of %d"
+          % (a[1], len(data), dt, len(data) / dt, step))
+    await client.disconnect()
+
+
 async def live(seconds):
     client = await connect()
     answers = []
@@ -85,6 +126,8 @@ def main():
         asyncio.run(scan())
     elif cmd == "upload":
         asyncio.run(upload(sys.argv[2]))
+    elif cmd == "clips":
+        asyncio.run(clips(sys.argv[2], len(sys.argv) > 3))
     elif cmd == "live":
         asyncio.run(live(float(sys.argv[2]) if len(sys.argv) > 2 else 5))
     else:

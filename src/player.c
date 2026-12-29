@@ -1,5 +1,6 @@
 /*
- * Plays the stored messages.
+ * Plays what is stored: the clips of the new upload, frame by frame from
+ * flash, or the messages of the legacy upload.
  *
  *   mode 0  scroll left, one column per step
  *   mode 5  animation: frames of 48 columns, of which 44 are shown, one
@@ -12,6 +13,7 @@
  *
  * Based on the FOSSASIA Badge Magic firmware, Apache-2.0. See LICENSE.md.
  */
+#include "clips.h"
 #include "display.h"
 #include "player.h"
 #include "store.h"
@@ -27,20 +29,33 @@ static const uint32_t step_us[8] = {
 	333333, 307692, 200000, 166667, 142857, 88889, 53333, 26667
 };
 
-static uint8_t cur;       // message that is playing
-static uint8_t pinned;    // do not go on to the next message
+static uint8_t source;
+static uint8_t cur;       // message or clip that is playing
+static uint8_t pinned;    // do not go on to the next one
 static uint32_t step;
+static uint8_t rounds;    // times the clip has played
+
+void player_set_source(int s)
+{
+	source = s;
+}
 
 void player_restart(void)
 {
 	cur = 0;
 	pinned = 0;
 	step = 0;
+	rounds = 0;
+}
+
+static int count(void)
+{
+	return source == SOURCE_CLIPS ? clips_count() : store_count();
 }
 
 void player_next(void)
 {
-	int n = store_count();
+	int n = count();
 	if (n < 2)
 		return;
 	if (!pinned) {
@@ -51,27 +66,54 @@ void player_next(void)
 		cur = 0;
 	}
 	step = 0;
+	rounds = 0;
 }
 
 // Nothing stored: a dot that blinks once a second
-static uint32_t idle_step(void)
+static void idle_step(frame_t *f)
 {
 	disp_clear();
 	if (step++ & 1)
 		fb[LED_COLS / 2] = 1 << (LED_ROWS / 2);
-	return 500000;
+	f->us = 500000;
 }
 
-uint32_t player_step(void)
+static void clip_step(frame_t *f, int n)
 {
-	uint16_t cols[LED_COLS];
-	int n = store_count();
+	const clip_t *c = clips_get(cur);
 
-	if (n == 0)
-		return idle_step();
+	f->levels = c->bpp == 4;
+	f->px = c->frames + step * (f->levels ? CLIP_FRAME_4BPP : CLIP_FRAME_1BPP);
+	f->us = c->frame_ms * 1000;
+
+	if (++step >= c->count) {
+		step = 0;
+		if (!pinned && ++rounds >= c->repeat) {
+			rounds = 0;
+			if (++cur >= n)
+				cur = 0;
+		}
+	}
+}
+
+void player_step(frame_t *f)
+{
+	int n = count();
+
+	f->px = fb;
+	f->levels = 0;
+	if (n == 0) {
+		idle_step(f);
+		return;
+	}
 	if (cur >= n)
 		cur = 0;
+	if (source == SOURCE_CLIPS) {
+		clip_step(f, n);
+		return;
+	}
 
+	uint16_t cols[LED_COLS];
 	const msg_t *m = store_msg(cur);
 	uint32_t steps;
 
@@ -96,5 +138,5 @@ uint32_t player_step(void)
 			cur = 0;
 	}
 
-	return step_us[m->speed];
+	f->us = step_us[m->speed];
 }

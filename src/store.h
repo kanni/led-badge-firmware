@@ -38,7 +38,13 @@ void store_begin(void);
 int store_write(uint32_t offs, const uint8_t *data, uint32_t len);
 int store_commit(const uint8_t *header);
 
-uint8_t settings_brightness(void);
-void settings_save_brightness(uint8_t level);
+// Settings that outlast a restart
+typedef struct {
+	uint8_t brightness; // 0 .. 3
+	uint8_t source;     // SOURCE_... of player.h: what was uploaded last
+} settings_t;
+
+void settings_load(settings_t *s);
+void settings_save(const settings_t *s);
 
 #endif
