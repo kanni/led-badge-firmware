@@ -25,9 +25,59 @@ is sunk by one of the other 22 pins. The first LEDs of column 0 and 1 are
 swapped on the board. See `src/scan.c`; `test/test_scan.c` checks it against
 the FOSSASIA driver, which is kept in `test/ref/leddrv.c`. (source)
 
-With more than 5 LEDs lit in a pair, the FOSSASIA driver switches all driven
-pins of that pair from 5 mA to 20 mA drive. This firmware does the same.
-There are no series resistors: the pins limit the current. (source)
+There are no series resistors: the pins limit the current. With more than 5
+LEDs lit in a pair, the FOSSASIA driver switches all driven pins of that pair
+from 5 mA to 20 mA drive. (source) This firmware always uses 20 mA.
+
+### The LEDs of a pair share their current
+
+An LED is far brighter on its own than among the 21 others of its pair: in a
+photo of a row that is fully on, the LEDs whose pair shows nothing else are
+glaring, the ones in a fully lit pair are not. (badge) All of them are fed
+through the one pin of the pair. This is a property of the board; it is why
+thin text looks brighter than a filled area on any firmware.
+
+What follows from it for levels of brightness, all seen on the badge:
+
+- Slices of 1, 2, 4, 8 units, with an LED lit in the slices of its level, do
+  not work. Two columns of a pair at different levels are then lit at
+  different times, each has the pin to itself, and both come out brighter
+  than their neighbours: a bright strip wherever a step of a gradient runs
+  through a pair.
+- A picture where every LED has the same level is uniform, at every level.
+- What works: all LEDs of a pair go on together, and each goes off when it
+  has given its light. The time for a certain amount of light is taken as
+  proportional to (LEDs lit + 1). With that a row looks the same whether its
+  neighbours are on or off, and a gradient of 16 levels is smooth.
+- The price: everything is as bright as a fully lit display. A lone LED is
+  lit for 2/23 of its slot instead of all of it. Accepted on the badge
+  ("looks totally fine" for text); `share` in `src/display.c` is the knob.
+- 16 evenly spaced levels of light look almost alike from the second one
+  up. (level / 15) ^ 2.6 looks even. Steeper curves ask for flashes that
+  are too short, see below.
+- The shortest flash is about 6 system clock cycles, 0.1 us, two port writes
+  with nothing in between. The darkest level of a column that is lit alone
+  in its pair needs about that and still comes out slightly brighter than
+  the same level next to it. With a shortest flash of 0.4 us the difference
+  was plain, and curves steeper than 3.0 showed such lines at several levels.
+
+### Timing of the display
+
+Measured on the badge with the console command `r`, at 60 MHz:
+
+| | |
+|---|---|
+| Refresh rate | 241 Hz (250 Hz minus the time the interrupts take). Was 45 Hz. |
+| Longest delay of the display interrupt | 78 to 93 cycles (1.5 us) when it may interrupt the others, 200 to 560 cycles when it may not |
+| ... with a Bluetooth connection that is read 2 times a second for 75 s | 83 cycles. No flicker seen in the dark levels. |
+
+Setting the priority of an interrupt to 0x80 lets one with priority 0
+interrupt it: `PFIC_SetPriority()`, bit 7. (badge, by the numbers above)
+
+Writing the data flash holds up all interrupts for the time of the write. A
+pair of columns that is lit at that moment stays lit: LEDs that flicker
+brighter during an upload. (badge) The display is switched dark for the
+write.
 
 ## Memory
 
