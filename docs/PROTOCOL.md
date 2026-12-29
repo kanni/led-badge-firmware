@@ -22,7 +22,7 @@ How the lean firmware plays it:
 | Mode 5 | animation. A frame is 6 blocks: 48 columns, of which the first 44 are shown. |
 | Mode 4 and all other modes | fixed. Frames of 48 columns as in mode 5, each shown for 44 steps. |
 | A message narrower than 44 columns | is centred |
-| Speed | high nibble of the mode byte, 0 .. 7. One step lasts 200 ms - 25 ms x speed. In mode 5 a frame is shown for 5 steps. **This will change to the frame rates of the original firmware.** |
+| Speed | high nibble of the mode byte, 0 .. 7 (1 .. 8 in the app). Steps a second, as in the original firmware: 3, 3.25, 5, 6, 7, 11.25, 18.75, 37.5. In mode 5 one frame per step, in mode 0 one column per step. Timed from the crystal: no drift. |
 | Flash and marquee bits | ignored |
 | Timestamp | ignored |
 

@@ -53,3 +53,31 @@ while the charging screen was showing): the firmware's USB device was gone and
 the bootloader's `4348:55e0` there 0.1 s later, without the firmware starting
 in between. One LED lit. The bootloader stayed for 10.0 s, then the firmware
 started again by itself.
+
+## Power off and wake-up
+
+`LowPower_Shutdown(0)` with a falling edge on PA1 (KEY1) or PA0 (charger) as
+wake-up source. The wake-up is a reset; `R8_RESET_STATUS` then reads 5.
+(badge)
+
+The first build did not wake up on KEY1: the badge left USB at power off and
+only the reset button brought it back. It was charging at the time. The build
+that sets up the wake-up with all interrupts disabled does wake up; it was
+tested with a full battery, not charging. So one of two things made the
+difference, and which one is **not known**: the interrupts (the wake-up
+registers need an unlock sequence that an interrupt can break), or the
+charger holding PA0 low.
+
+There is a reset button on the back of the board. After it,
+`R8_RESET_STATUS` reads 3. (badge)
+
+## Data flash is not memory
+
+Reading `0x70000` as memory does not return what `EEPROM_READ(0, ...)`
+returns, and does not crash either. Data flash can only be read through the
+vendor's routine. (badge)
+
+## Reset status after flashing
+
+After `wchisp flash` the firmware starts with `R8_RESET_STATUS` = 1, a
+power-on reset. (badge)
