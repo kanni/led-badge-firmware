@@ -1,6 +1,6 @@
 name: Build firmware
 
-# Builds the lean firmware for the two boards it supports, both with 2 buttons,
+# Builds the Badge Pets firmware for the two boards it supports, both with 2 buttons,
 # 44 x 11 LEDs and a CH582M:
 #   usb-c      KEY1 connects PA1 to GND, LED pin T on PB6. Plain make.
 #   micro-usb  first generation: KEY1 connects PA1 to VCC, LED pin T on PB23.
@@ -15,7 +15,7 @@ on:
 
 env:
   MRS_TOOLCHAIN: MRS_Toolchain_Linux_x64_V1.92
-  NAME: led-badge-lean
+  NAME: badge-pets
 
 permissions:
   contents: read
@@ -29,6 +29,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
+
+      - name: Tests on the host
+        run: test/run.sh
 
       - name: Cache the compiler
         id: cache
@@ -53,8 +56,8 @@ jobs:
           make -j$(nproc) BUILD_DIR=out/usb-c
           make -j$(nproc) BUILD_DIR=out/micro-usb BOARD=micro-usb
           for board in usb-c micro-usb; do
-            cp out/$board/badgemagic-ch582.bin dist/$NAME-$board.bin
-            cp out/$board/badgemagic-ch582.elf dist/$NAME-$board.elf
+            cp out/$board/badge-pets.bin dist/$NAME-$board.bin
+            cp out/$board/badge-pets.elf dist/$NAME-$board.elf
             (cd dist && sha256sum $NAME-$board.bin > $NAME-$board.bin.sha256)
           done
           cmp -s dist/$NAME-usb-c.bin dist/$NAME-micro-usb.bin && { echo "both boards got the same firmware"; exit 1; }
@@ -77,7 +80,7 @@ jobs:
           gh release delete "$tag" --yes --cleanup-tag || true
           line() { echo "- \`$NAME-$1.bin\`: $2. $(stat -c %s dist/$NAME-$1.bin) bytes, sha256 $(cut -d' ' -f1 dist/$NAME-$1.bin.sha256)."; }
           {
-            echo "Lean firmware for the badge with 2 buttons, 44 x 11 LEDs and a CH582M. Built from $GITHUB_REF_NAME, commit $(git rev-parse --short HEAD). **Take the file for your board:** the wrong one leaves a row and two columns dark and one key dead."
+            echo "Badge Pets, firmware for the badge with 2 buttons, 44 x 11 LEDs and a CH582M. Built from $GITHUB_REF_NAME, commit $(git rev-parse --short HEAD). **Take the file for your board:** the wrong one leaves a row and two columns dark and one key dead."
             echo
             line usb-c "USB-C badge, KEY2 next to the USB port"
             line micro-usb "first generation with Micro USB. Do not run \`wchisp config reset\` on this board, see docs/HARDWARE.md"

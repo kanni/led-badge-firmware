@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Badge pets</title>
+<meta name="claude:search" content="Interactive mock-up of a firmware for LED name badges on which a small pixel creature lives. Two black badges hang on a yellow page; you press their keys, hold them together, and watch the two pets meet, lay an egg and hatch a child that replaces both. Also shows four ways to display a pet, a crowd of wild pets and how a pet grows. Like a Tamagotchi crossed with the Game of Life.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap">
+<style>
+:root{--sun:#ffc81e;--ink:#22140c;--night:#2b1420;--red:#d8330f;--cream:#fff3cf}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;color-scheme:light;background:var(--sun);color:var(--ink);font:400 17px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+section{padding:clamp(28px,4vw,60px) max(5vw,16px)}
+section>*{max-width:1240px;margin-inline:auto}
+h1{font-size:clamp(36px,6vw,52px);line-height:1.05;font-weight:800;margin-block:0 8px}
+h2{font-size:clamp(26px,4vw,38px);line-height:1.1;font-weight:800;margin-block:0 8px}
+h3{font-size:18px;font-weight:700;margin:12px 0 2px}
+p{margin-block:0 16px;max-width:66ch}
+section>p{margin-inline:auto}
+.lead{width:100%}.lead p{margin-inline:0}
+button,input{font:500 16px Rubik,system-ui,sans-serif;min-height:44px;border-radius:10px;border:2px solid var(--ink);background:transparent;color:inherit;padding:8px 16px}
+button{cursor:pointer}
+button:hover:not(:disabled){background:var(--ink);color:var(--sun)}
+button:disabled{opacity:.4;cursor:default}
+button.go{background:var(--red);border-color:var(--red);color:#fff;font-weight:700;padding-inline:24px}
+button.go:hover:not(:disabled){background:var(--ink);border-color:var(--ink);color:#fff}
+:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(16px,3vw,44px);margin-top:20px}
+.hang{position:relative;padding-top:54px;transition:transform .5s}
+.hang::before{content:"";position:absolute;top:0;left:50%;width:26px;height:48px;margin-left:-13px;background:var(--red)}
+.hang::after{content:"";position:absolute;top:40px;left:50%;width:44px;height:18px;margin-left:-22px;border-radius:6px 6px 0 0;background:#4a4146}
+.near .hang:first-child{transform:translateX(clamp(6px,1.4vw,21px))}.near .hang:last-child{transform:translateX(calc(-1*clamp(6px,1.4vw,21px)))}
+.case{position:relative;z-index:1;background:#17121a;border-radius:16px;padding:14px;box-shadow:0 10px 0 #0002,inset 0 2px 0 #ffffff26,inset 0 -3px 0 #0006}
+canvas{display:block;width:100%;aspect-ratio:4;background:#0b080c;border-radius:5px}
+.keys{display:flex;gap:8px;margin-top:22px;flex-wrap:wrap}
+.keys button{flex:1 1 150px}
+.who{display:flex;justify-content:space-between;gap:8px;margin:16px 14px 0;font-weight:700;font-size:20px}
+.who span:last-child{font-weight:400;font-size:16px;align-self:center}
+.bar{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px;align-items:center}
+.bar form{display:flex;gap:8px;flex:1 1 320px;justify-content:flex-end}
+.bar input{flex:0 1 210px;background:var(--cream)}
+.say{min-height:1.5em;margin:14px 0 0;font-weight:500}
+.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin-top:20px}
+.four p{font-size:16px;margin:0}
+.dark{background:var(--night);color:var(--cream)}
+.dark button{border-color:var(--cream)}.dark button:hover{background:var(--cream);color:var(--night)}
+.crowd{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:20px}
+.crowd button{padding:8px;border:0;background:#17121a;display:block;font-size:14px;text-align:left}
+.crowd button:hover{background:#4d2438;color:var(--cream)}
+.crowd span{display:block;padding:6px 2px 0}
+.line{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px;margin-top:20px}
+.line .case{padding:8px;border-radius:10px}
+.line p{margin:8px 0 0;font-size:16px}
+@media(max-width:1000px){.four{grid-template-columns:repeat(2,minmax(0,1fr))}.line{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){.four{grid-template-columns:1fr}.line{grid-template-columns:repeat(2,minmax(0,1fr))}.pair{grid-template-columns:1fr;gap:8px}.hang{padding-top:36px}.hang::before{height:30px}.hang::after{top:22px}.near .hang:first-child{transform:translateY(5px)}.near .hang:last-child{transform:translateY(-5px)}.bar form{justify-content:flex-start}.bar input{flex:1}}
+@media(prefers-reduced-motion:reduce){.hang{transition:none}}
+</style>
+</head>
+<body>
+<section>
+<div class="lead"><h1>Badge pets</h1>
+<p>Every badge hatches its own creature, in its own little world. Hold two badges together and the pets have a child that replaces them both.</p></div>
+<div class="pair" id="pair"></div>
+<p class="say lead" id="say" role="status">Press the red button to let them meet.</p>
+<div class="bar lead">
+<button class="go" id="together">Hold them together</button>
+<button id="strangers">Two new strangers</button>
+<button id="pause" aria-pressed="false">Pause</button>
+<form id="seedform"><input id="seed" aria-label="Seed for the left badge" placeholder="Any word or name" maxlength="50" autocomplete="off"><button id="hatch">Hatch from it</button></form>
+</div>
+</section>
+<section style="padding-top:0">
+<div class="lead"><h2>Four ways to show the same pet</h2><p>KEY1 steps through them, so all four can be tried on a real badge.</p></div>
+<div class="four" id="four"></div>
+</section>
+<section class="dark">
+<div class="lead"><h2>A hall full of them</h2><p>Straight from the egg, none of them has met anybody yet. Pick one to put it on the left badge.</p></div>
+<div class="crowd" id="crowd"></div>
+<div class="bar lead"><button id="others">Show others</button></div>
+</section>
+<section>
+<div class="lead"><h2>The more it meets, the more it grows</h2><p>One line of descendants. Each pet is the child of the one before it and a stranger.</p></div>
+<div class="line" id="line"></div>
+</section>
+<script>
+{
+const $ = i => document.getElementById(i);
+const code = Uint8Array.from(atob('@WASM@'), c => c.charCodeAt(0));
+const module = new WebAssembly.Module(code);
+const rnd = () => Math.random() * 2 ** 32 >>> 0;
+const shown = new WeakMap(), live = new Set();
+const seen = new IntersectionObserver(es => es.forEach(e => shown.set(e.target, e.isIntersecting)));
+
+// The light an LED gives off, by level, as on the badge
+const shade = Array.from({length: 16}, (_, v) => {
+  const k = .08 + .92 * v / 15;
+  return v ? `rgb(${60 + 195 * k | 0},${14 + 92 * k * k | 0},${12 + 50 * k * k | 0})` : '#1d161c';
+});
+
+class Badge {
+  constructor(canvas, size) {
+    this.x = new WebAssembly.Instance(module, {}).exports;
+    this.px = new Uint8Array(this.x.memory.buffer, this.x.get_canvas(), 484);
+    this.io = new Uint8Array(this.x.memory.buffer, this.x.get_io(), 64);
+    this.canvas = canvas; this.s = size;
+    canvas.width = 44 * size; canvas.height = 11 * size;
+    this.c = canvas.getContext('2d');
+    shown.set(canvas, true); seen.observe(canvas); live.add(this);
+  }
+  name() {
+    this.x.get_name();
+    return String.fromCharCode(...this.io.slice(0, this.io.indexOf(0)));
+  }
+  genome() { this.x.get_genome(); return this.io.slice(0, 48); }
+  load(g) { this.io.set(g); this.x.start_io(rnd()); }
+  step() { this.x.frame(); if (shown.get(this.canvas)) this.draw(); }
+  draw() {
+    const {c, s, px} = this;
+    c.fillStyle = '#0b080c'; c.fillRect(0, 0, 44 * s, 11 * s);
+    for (let v = 0; v < 16; v++) {
+      c.fillStyle = shade[v]; c.beginPath();
+      for (let i = 0; i < 484; i++) if (px[i] === v) {
+        const x = i % 44 * s, y = (i / 44 | 0) * s;
+        if (s < 8) c.rect(x + .5, y + .5, s - 1, s - 1);
+        else { c.moveTo(x + s * .92, y + s / 2); c.arc(x + s / 2, y + s / 2, s * .42, 0, 7); }
+      }
+      c.fill();
+    }
+  }
+}
+const canvasIn = (el, label) => {
+  const box = document.createElement('div'); box.className = 'case';
+  const c = document.createElement('canvas'); c.setAttribute('role', 'img'); c.setAttribute('aria-label', label);
+  box.append(c); el.append(box); return c;
+};
+
+// The two badges
+const views = ['Pet in its world', 'World only', 'Pet only', 'Name card'];
+const pair = ['Left badge', 'Right badge'].map((label, i) => {
+  const el = document.createElement('div'); el.className = 'hang';
+  const b = new Badge(canvasIn(el, label), 14);
+  const who = document.createElement('div'); who.className = 'who';
+  const name = document.createElement('span'), gen = document.createElement('span'); who.append(name, gen);
+  const keys = document.createElement('div'); keys.className = 'keys';
+  const k1 = document.createElement('button'), k2 = document.createElement('button');
+  k1.id = 'view' + i; k2.id = 'mate' + i;
+  k1.onclick = () => b.x.view(b.x.view_now() + 1);
+  k2.onclick = () => look(b, !b.x.looking());
+  keys.append(k1, k2); el.append(who, keys); $('pair').append(el);
+  return Object.assign(b, {names: name, gens: gen, k1, k2});
+});
+const met = g => g === 0 ? 'wild' : 'generation ' + g;
+const look = (b, on) => { if (!b.x.busy()) b.x.search(on, rnd() || 1); };
+const say = t => { if ($('say').textContent !== t) $('say').textContent = t; };
+let story = 'Press the red button to let them meet.', wasBusy = false;
+const label = () => {
+  const busy = pair.some(b => b.x.busy()), looking = pair.filter(b => b.x.looking()).length;
+  for (const b of pair) {
+    const n = b.name(), g = met(b.x.gen()), q = b.x.busy();
+    b.names.textContent = n; b.gens.textContent = g;
+    b.k1.textContent = 'KEY1: ' + views[b.x.view_now()]; b.k1.disabled = q || b.x.looking();
+    b.k2.textContent = b.x.looking() ? 'KEY2: stop looking' : 'KEY2: look for a mate'; b.k2.disabled = q;
+  }
+  $('pair').classList.toggle('near', busy || looking === 2);
+  for (const i of ['together', 'strangers', 'hatch']) $(i).disabled = busy;
+  if (wasBusy && !busy) {
+    const [a, b] = pair.map(p => p.name());
+    story = a === b ? `Both badges now carry ${a}, ${met(pair[0].x.gen())}.` : `${a} and ${b} have not met yet.`;
+  }
+  wasBusy = busy;
+  say(busy ? 'Working out a child that neither dies out nor flickers …' : looking === 2 ? 'Both are sending. They pair up when each has all of the other.' : looking ? 'One badge is looking. The other has to press KEY2 as well.' : story);
+};
+$('together').onclick = () => { setPaused(false); pair.forEach(b => look(b, true)); };
+$('strangers').onclick = () => { pair.forEach(b => { b.x.search(0, 1); b.x.start(rnd()); }); story = 'Two pets that have never met.'; tick(); };
+$('seedform').onsubmit = e => {
+  e.preventDefault();
+  const t = new TextEncoder().encode($('seed').value.trim()).slice(0, 60);
+  if (!t.length || pair[0].x.busy()) return;
+  pair[0].x.search(0, 1); pair[0].io.set(t);
+  pair[0].x.wild(pair[0].x.hash_io(t.length)); setPaused(false);
+};
+
+// The four views
+[['Pet in its world', 'The world glows behind it. Where the pet lands from a jump, the cells come alive.'],
+ ['World only', 'The cellular automaton at full brightness: a program of up to 8 instructions, written by its genes.'],
+ ['Pet only', 'The clearest picture from across a table, and the easiest on the battery.'],
+ ['Name card', 'Its name is made of the names of its parents. The dots count generations.']].forEach(([h, t], i) => {
+  const el = document.createElement('div');
+  const b = new Badge(canvasIn(el, h), 7);
+  b.x.start(35); b.x.view(i);
+  const a = document.createElement('h3'), p = document.createElement('p'); a.textContent = h; p.textContent = t;
+  el.append(a, p); $('four').append(el);
+});
+
+// The hall
+const crowd = Array.from({length: 24}, () => {
+  const el = document.createElement('button'), c = document.createElement('canvas'), n = document.createElement('span');
+  el.append(c, n); $('crowd').append(el);
+  const b = new Badge(c, 4); b.label = n;
+  el.onclick = () => {
+    if (pair[0].x.busy()) return;
+    pair[0].x.search(0, 1); pair[0].load(b.genome()); story = `${b.name()} is on the left badge now.`; tick();
+    $('pair').scrollIntoView({block: 'center'});
+  };
+  return b;
+});
+const fill = () => crowd.forEach(b => { b.x.start(rnd()); b.x.view(0); b.label.textContent = b.name(); });
+$('others').onclick = () => { fill(); tick(); };
+
+// Runs a whole meeting at once
+const child = (a, b) => {
+  const p = new Badge(document.createElement('canvas'), 4), q = new Badge(document.createElement('canvas'), 4);
+  p.load(a); q.load(b); p.x.search(1, rnd() || 1); q.x.search(1, rnd() || 1);
+  for (let t = 0; p.x.looking() || q.x.looking(); t += 100) air([p, q], t);
+  while (p.x.busy()) p.x.frame();
+  live.delete(p); live.delete(q);
+  return p.genome();
+};
+const air = (bs, t) => bs.forEach(b => {
+  const n = b.x.send(t);
+  if (!n) return;
+  const ad = b.io.slice(0, n);
+  bs.forEach(o => { if (o !== b) { o.io.set(ad); o.x.hear(-50, t); } });
+});
+
+// One line of descendants
+{
+  const w = new Badge(document.createElement('canvas'), 4); live.delete(w);
+  w.x.start(90210); let g = w.genome();
+  for (let i = 0; i < 6; i++) {
+    const el = document.createElement('div'), b = new Badge(canvasIn(el, 'Generation ' + i), 5), p = document.createElement('p');
+    b.load(g); b.x.view(2); p.textContent = `${b.name()}, ${i ? 'gen. ' + i : 'wild'}`;
+    el.append(p); $('line').append(el);
+    w.x.start(i * 77 + 5); g = child(g, w.genome());
+  }
+}
+
+let paused = false, last = 0, clock = 0;
+const setPaused = p => { paused = p; $('pause').textContent = p ? 'Play' : 'Pause'; $('pause').setAttribute('aria-pressed', p); };
+$('pause').onclick = () => setPaused(!paused);
+const tick = () => { live.forEach(b => b.step()); label(); };
+const loop = now => {
+  requestAnimationFrame(loop);
+  if (paused || now - last < 48) return;
+  last = now; clock += 50;
+  if (clock % 100 === 0) air(pair, clock);
+  tick();
+};
+pair[0].x.start(20261); pair[1].x.start(1234); fill();
+for (let i = 0; i < 90; i++) live.forEach(b => b.x.frame());
+tick();
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) setPaused(true);
+requestAnimationFrame(loop);
+window.pets = {pair, tick};
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i);addEventListener('input',()=>h?.snapshot(()=>({seed:$('seed').value})));h?.ready(d=>{if(d?.seed&&!$('seed').value)$('seed').value=d.seed})</script>
+</body>
+</html>

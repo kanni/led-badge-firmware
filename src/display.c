@@ -80,6 +80,12 @@ static scan_cfg_t cfg = {
 	.drive = DRIVE_STRONG,
 };
 
+// 10 different levels that are lit: no more than SCAN_STATES has room for.
+// The dark ones, where a step is seen best, are all there.
+static const uint8_t fewer[LEVELS] = {
+	0, 1, 2, 3, 4, 5, 5, 7, 7, 9, 9, 11, 11, 13, 13, 15
+};
+
 static void build(const void *px, int levels)
 {
 	scan_state_t (*t)[SCAN_STATES] = tabs[front ^ 1];
@@ -91,7 +97,7 @@ static void build(const void *px, int levels)
 		for (int j = 0; j < SCAN_LEDS; j++) {
 			int col = 2 * p + (j & 1), row = j >> 1;
 			if (levels)
-				lv[j] = nibbles[col][row >> 1] >> (row & 1 ? 4 : 0) & 15;
+				lv[j] = fewer[nibbles[col][row >> 1] >> (row & 1 ? 4 : 0) & 15];
 			else
 				lv[j] = (mono[col] >> row & 1) ? LEVELS - 1 : 0;
 		}

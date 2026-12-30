@@ -1,56 +1,71 @@
-# Lean firmware for the 44 x 11 LED name badge
+# Badge Pets
 
-A small firmware for one LED name badge that does one thing: play the
-animations sent from the [LED Lab](https://github.com/kanni/led-badge-lab) app.
+A firmware for the 44 x 11 LED name badge. Every badge hatches a pixel creature
+of its own that lives in a little world of its own, a cellular automaton. When
+two badges look for a mate next to each other, the two creatures have a child,
+and the child replaces both of them.
 
-It started from the [FOSSASIA Badge Magic firmware](https://github.com/fossasia/badgemagic-firmware)
-and keeps its hardware code: the LED matrix, the Bluetooth and USB setup. The
-games, the clock, the menu, the effects and the firmware update over Bluetooth
-are gone. Licence: Apache-2.0, see [LICENSE.md](LICENSE.md).
+> **Prototype.** The rules of life, the handshake and the storage are tested on
+> a computer. **Nothing has run on a real badge yet**, see
+> [What is not known yet](#what-is-not-known-yet).
 
-The chip library in `CH5xx_ble_firmware_library/`, with its two binary
-libraries, is not under Apache-2.0: it is from WCH (Nanjing Qinheng
-Microelectronics) and under WCH's own terms, which allow its use on WCH
-microcontrollers. See the header of each file.
-
-> **This firmware is for two boards only,** both with a CH582M, 44 x 11 LEDs
-> and 2 keys: the USB-C badge with KEY2 next to the USB port (KEY1 on PA1 to
-> GND, LED pin T on PB6), and the first generation with Micro USB (KEY1 on PA1
-> to VCC, LED pin T on PB23). On any other badge use the FOSSASIA firmware.
-> See [docs/HARDWARE.md](docs/HARDWARE.md).
+It is for two boards only, both with a CH582M, 44 x 11 LEDs and 2 keys: the
+USB-C badge with KEY2 next to the USB port, and the first generation with Micro
+USB. See [docs/HARDWARE.md](docs/HARDWARE.md).
 
 ## Keys
 
 | | short press | long press (half a second) |
 |---|---|---|
-| **KEY1** | next message | brightness, 4 levels |
-| **KEY2** (next to USB) | Bluetooth on / off | the display goes dark: let go to switch off |
+| **KEY1** | next view | brightness |
+| **KEY2** (next to USB) | look for a mate, on / off | the display goes dark: let go to switch off |
 
-- **KEY2 held for 3 seconds: flashing mode.** The badge shows up on USB as
-  `4348:55e0` for about ten seconds, ready for `wchisp flash`.
-- When the badge is off, KEY1 switches it on. Plugging in the charger shows the
-  battery; a key press starts the messages.
-- Bluetooth is off until KEY2 switches it on, and goes off by itself after two
-  minutes without a connection. After an upload it stays on, so that the next
-  one needs no key press.
-- KEY1 steps through: all messages in turn, only the first, only the second ...
+- Views: the pet in its world, the world only, the pet only, the name card.
+- **To mate, press KEY2 on both badges** and hold them together. The search
+  ends after a minute. Without it the radio is off, so nobody can change your
+  pet as you walk past.
+- KEY2 held for 3 seconds: flashing mode, USB `4348:55e0` for ten seconds.
+- When the badge is off, KEY1 switches it on. The charger shows the battery.
 
-## What it plays
+## How it works
 
-- **Animations from the app's new upload:** several clips, each with its own
-  frame time, with 16 levels of brightness per LED or just on and off. Up
-  to 465 frames with levels or 1395 without. They are stored in program
-  flash and played from there.
-- **Uploads in the format of the original firmware,** from the app or any
-  other Badge Magic client: up to 8 messages in the modes "scroll left",
-  "fixed" and "animation", stored in data flash.
+**A genome is 48 bytes:** 8 of header, 16 for the body, and 8 instructions of 3
+bytes. The first one comes from the unique number of the chip.
 
-Whatever was uploaded last plays. [docs/PROTOCOL.md](docs/PROTOCOL.md) has
-both formats, exact to the byte.
+**The world is a program, not a set of parameters.** The 8 instructions work on
+four planes of 44 x 11 bits, and there are 15 operations: rules in the manner
+of the Game of Life, shifts, waves, noise, and combinations of planes.
 
-The display is refreshed 241 times a second. All LEDs are equally bright
-whatever their neighbours show, which on this board takes some doing: see
-[docs/HARDWARE.md](docs/HARDWARE.md).
+**The pet is drawn from the body genes:** outline, filling, eyes, mouth, ears,
+arms, legs, tail, gait. It grows with each generation, up to the 6th.
+
+**A child** takes body genes and instructions from both parents, with a few
+mutations and at times an instruction neither had. Most random programs die
+out or flicker, so up to 24 candidates are run for a moment, and the first one
+is taken that stays alive, is calm, and looks different without either parent.
+
+**Both badges work out the child for themselves.** Only the genomes and two
+random numbers cross the air. All arithmetic is in integers and gives the same
+result on every machine.
+
+### Why Bluetooth and not the cable
+
+Both badges are USB *devices*. To talk over a cable one would have to become
+the host, find out that it is the one, and supply the 5 V. That needs C-to-C
+cables, does not work for Micro USB without adapters, and people would have to
+carry the cable.
+
+Bluetooth needs nothing but the badges, and not even a connection: each one
+repeats its genome in advertisements, in three parts, and listens for others.
+A badge prefers the strongest signal and waits longer the weaker it is, so that
+it finds the one it is held against and not somebody at the next table. See
+`src/core/mate.c`.
+
+## Try it without a badge
+
+`preview/build.sh` (needs clang and wasm-ld) builds `preview/badge-pets.html`, a
+page that runs the code of `src/core` in the browser: two badges that go through
+the real handshake, a crowd of wild pets, and a line of descendants.
 
 ## Build and flash
 
@@ -59,9 +74,12 @@ whatever their neighbours show, which on this board takes some doing: see
 export PREFIX=/path/to/RISC-V_Embedded_GCC/bin/riscv-none-embed-
 make                    # USB-C board
 make BOARD=micro-usb    # Micro USB board; changing BOARD needs make clean first
-# hold KEY2 for 3 seconds (the first time: see below), then
-wchisp flash build/badgemagic-ch582.bin
+wchisp flash build/badge-pets.bin
 ```
+
+Every push is built by GitHub Actions and published under Releases as the
+prerelease `preview-<branch>`: `badge-pets-usb-c.bin` and
+`badge-pets-micro-usb.bin`.
 
 ### The first time: getting the badge into flashing mode
 
@@ -98,23 +116,51 @@ On the Micro USB board never run `wchisp config reset`: it switches on the
 reset pin of the chip, which is an LED pin there. See
 [docs/HARDWARE.md](docs/HARDWARE.md).
 
-### Builds and tools
+## Console
 
-Every push is built by GitHub Actions and published under Releases as the
-prerelease `preview-<branch>`, with size and SHA-256: `led-badge-lean-usb-c.bin`
-and `led-badge-lean-micro-usb.bin`.
+On the USB serial port. A command is a line:
 
-`test/run.sh` runs the tests of the storage and playback code on the host.
-`tools/badge.py` uploads test patterns over USB and talks to the firmware's
-console on the USB serial port; `tools/ble.py` uploads over Bluetooth as the
-app does.
+| | |
+|---|---|
+| `s` | status: name, generation, advertisements heard, radio errors, strongest signal in dBm, late frames, free stack |
+| `g` | the genome in hex |
+| `n` / `n some text` | a new wild pet, by chance or from the text |
+| `u` | back to the creature before |
+| `m` | look for a mate, as KEY2 |
+| `v` | next view |
 
-## More
+The last 32 creatures are kept in data flash.
 
-- [docs/HARDWARE.md](docs/HARDWARE.md): what is known about the board, and how
-- [docs/PROTOCOL.md](docs/PROTOCOL.md): what the app can send
-- [docs/UPSTREAM-README.md](docs/UPSTREAM-README.md): the README of the
-  FOSSASIA firmware, with the original firmware builds and how to restore them
-- [docs/APP-HANDOFF.md](docs/APP-HANDOFF.md): the brief for whoever updates
-  the app
-- [CH582.md](CH582.md): FOSSASIA's notes on the chip
+## Code
+
+| | |
+|---|---|
+| `src/core/` | all rules of life, no hardware: `genome`, `world`, `pet`, `breed` (finding a child), `mate` (handshake), `scene` (what is on the display) |
+| `src/ble/radio.c` | advertises and scans at the same time |
+| `src/saved.c` | creatures in data flash, safe against losing power |
+| `src/main.c` | keys, console, display |
+| `test/run.sh` | tests on the host, about 10 seconds |
+
+**Badges only have the same child if they run the same rules.** The test keeps
+a fingerprint of 60 children. If it changes, raise `VERSION_` in
+`src/core/mate.c`; badges with different versions do not see each other.
+
+## What is not known yet
+
+- Whether the chip advertises and scans well enough at the same time. WCH's
+  own example does it, this firmware has not been tried.
+- The signal strength of two badges held together. `NEAR` in `src/core/mate.c`
+  (-52 dBm) and `MATE_RSSI_MIN` in `src/core/mate.h` (-75 dBm) are guesses.
+  `s` shows the strongest signal heard.
+- How much stack is used. 4164 bytes are free for it; `s` shows what was
+  never touched as `ramfree`.
+- How the faint world behind the pet looks on real LEDs, and the battery life.
+
+## Licence
+
+Apache-2.0, see [LICENSE.md](LICENSE.md). The hardware code comes from the
+[FOSSASIA Badge Magic firmware](https://github.com/fossasia/badgemagic-firmware).
+The chip library in `CH5xx_ble_firmware_library/`, with its two binary
+libraries, is from WCH (Nanjing Qinheng Microelectronics) and under WCH's own
+terms, which allow its use on WCH microcontrollers. See the header of each file.
+[CH582.md](CH582.md) has FOSSASIA's notes on the chip.

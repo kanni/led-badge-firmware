@@ -6,9 +6,8 @@
 #include "CH58x_common.h"
 
 #ifndef BLE_BUFF_LEN
-// MTU = 96, so that a streamed frame (1 + 88 bytes) fits in one write.
-// Clients should request a new MTU, otherwise the default will be 23.
-#define BLE_BUFF_LEN (96 + 4)
+// Advertisements only: the library's defaults
+#define BLE_BUFF_LEN 27
 #endif
 
 #ifndef BLE_TX_NUM_EVENT
@@ -16,12 +15,12 @@
 #endif
 
 #ifndef BLE_TX_POWER
-#define BLE_TX_POWER                        LL_TX_POWEER_6_DBM
+#define BLE_TX_POWER                        LL_TX_POWEER_0_DBM // the other badge is right here
 // #define BLE_TX_POWER                        LL_TX_POWEER_MINUS_16_DBM
 #endif
 
 #ifndef BLE_MEMHEAP_SIZE
-#define BLE_MEMHEAP_SIZE                    (1024 * 6)
+#define BLE_MEMHEAP_SIZE                    (1024 * 6) // the scanner keeps what it heard in here
 #endif
 
 #ifndef CENTRAL_MAX_CONNECTION
@@ -29,13 +28,7 @@
 #endif
 
 #ifndef BLE_BUFF_NUM
-// The BLE lib automatically stack up Write Long messages in Write handler.
-// A connection will be disconnected if this number is some how not enough.
-// 15 buffers of 100 bytes take the same memory as the 22 of 68 bytes before,
-// so that the heap for bitmaps stays as large as it was. A client that keeps
-// the default MTU of 23 can still write 15 * 18 = 270 bytes at once, which is
-// enough for the largest message, a splash screen of 268 bytes.
-#define BLE_BUFF_NUM        (15)
+#define BLE_BUFF_NUM        (5)
 #endif
 
 #ifndef PERIPHERAL_MAX_CONNECTION

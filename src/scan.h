@@ -5,7 +5,12 @@
 
 #define SCAN_PAIRS  22 // one LED pin feeds a pair of columns
 #define SCAN_LEDS   22 // LEDs of a pair
-#define SCAN_STATES 16 // 15 levels that can be lit, and the end
+// The levels that can be lit in one pair, and the end. The two pictures of
+// states are the largest thing in RAM, so display.c brings the 15 levels down
+// to 10. The test tries all 15.
+#ifndef SCAN_STATES
+#define SCAN_STATES 11
+#endif
 #define SCAN_LEVELS 16
 
 /*

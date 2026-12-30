@@ -1,0 +1,90 @@
+/* The storage of creatures, on an array that behaves like flash, with power
+ * cuts at every possible moment. */
+#include <assert.h>
+#include <setjmp.h>
+#include <stdio.h>
+#include <string.h>
+#include "../src/saved.h"
+
+static uint8_t flash[0x8000];
+static int cut = -1; // bytes until the power goes
+static jmp_buf power;
+
+void disp_pause(void) {}
+void disp_resume(void) {}
+
+static void tick(void)
+{
+	if (cut >= 0 && cut-- == 0)
+		longjmp(power, 1);
+}
+
+uint32_t EEPROM_READ(uint32_t a, void *b, uint32_t n)
+{
+	assert(a + n <= sizeof(flash));
+	memcpy(b, flash + a, n);
+	return 0;
+}
+
+uint32_t EEPROM_WRITE(uint32_t a, void *b, uint32_t n)
+{
+	assert(a + n <= sizeof(flash) && a % 4 == 0 && n % 4 == 0);
+	for (uint32_t i = 0; i < n; i++) {
+		tick();
+		assert(flash[a + i] == 0xFF);
+		flash[a + i] = ((uint8_t *)b)[i];
+	}
+	return 0;
+}
+
+uint32_t EEPROM_ERASE(uint32_t a, uint32_t n)
+{
+	assert(a % 256 == 0 && n % 256 == 0 && a + n <= sizeof(flash));
+	tick();
+	memset(flash + a, 0xFF, n);
+	return 0;
+}
+
+static genome_t make(int i)
+{
+	genome_t g;
+	genome_wild(&g, i);
+	return g;
+}
+
+int main(void)
+{
+	genome_t g, want;
+
+	memset(flash, 0x5A, sizeof(flash)); // left over from another firmware
+	assert(!saved_load(&g));
+	assert(saved_brightness() == 1);
+	for (int i = 0; i < 100; i++) {
+		g = make(i);
+		saved_add(&g);
+		assert(saved_load(&g));
+		want = make(i);
+		assert(!memcmp(&g, &want, sizeof(g)));
+		for (int back = 1; back < SAVED_SLOTS; back++) {
+			int there = saved_before(back, &g);
+			assert(there == (back <= i));
+			want = make(i - back);
+			assert(!there || !memcmp(&g, &want, sizeof(g)));
+		}
+	}
+	for (int at = 0; at <= 61; at++) {
+		genome_t old, new = make(1000 + at);
+		saved_load(&old);
+		cut = at;
+		if (!setjmp(power))
+			saved_add(&new);
+		cut = -1;
+		assert(saved_load(&g));
+		// The old one or the new one, never anything else
+		assert(!memcmp(&g, &old, sizeof(g)) || !memcmp(&g, &new, sizeof(g)));
+		assert(at < 61 || !memcmp(&g, &new, sizeof(g)));
+	}
+	saved_set_brightness(3);
+	assert(saved_brightness() == 3 && saved_load(&g));
+	puts("saved: ok");
+}

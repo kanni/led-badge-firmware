@@ -44,23 +44,23 @@ static uint16_t vendor_info[] = {
 };
 
 static uint16_t product_info[] = {
-	32 | /* bLength */
+	30 | /* bLength */
 	0x03 << 8, /* bDescriptorType */
 
 	/* bString */
 	'L', 'E', 'D', ' ',
 	'B', 'a', 'd', 'g', 'e', ' ',
-	'M', 'a', 'g', 'i', 'c'
+	'P', 'e', 't', 's'
 };
 
-// "lean " and the 7 digits of the commit the firmware was built from, then
+// "pets " and the 7 digits of the commit the firmware was built from, then
 // '+' if the sources had changes that were not committed
 static uint16_t serial_number[] = {
 	(1 + 5 + 8) * 2 | /* bLength */
 	0x03 << 8, /* bDescriptorType */
 
 	/* bString */
-	'l', 'e', 'a', 'n', ' ',
+	'p', 'e', 't', 's', ' ',
 	VERSION[0], VERSION[1], VERSION[2], VERSION[3],
 	VERSION[4], VERSION[5], VERSION[6], VERSION[7]
 };

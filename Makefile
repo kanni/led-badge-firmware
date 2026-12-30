@@ -1,7 +1,7 @@
 ######################################
 # target
 ######################################
-TARGET = badgemagic-ch582
+TARGET = badge-pets
 
 
 ######################################
@@ -61,16 +61,15 @@ src/display.c \
 src/scan.c \
 src/keys.c \
 src/power.c \
-src/store.c \
-src/clips.c \
-src/player.c \
-src/legacy.c \
-src/ble/profile/legacy.c \
-src/ble/profile/batt.c \
-src/ble/profile/devinfo.c \
-src/ble/profile/ng.c \
+src/saved.c \
+src/core/genome.c \
+src/core/breed.c \
+src/core/world.c \
+src/core/pet.c \
+src/core/scene.c \
+src/core/mate.c \
 src/ble/setup.c \
-src/ble/peripheral.c \
+src/ble/radio.c \
 src/usb/utils.c \
 src/usb/setup.c \
 src/usb/ctrl.c \
