@@ -81,6 +81,7 @@ void EXPORT(start_io)(uint32_t rnd)
 
 void EXPORT(frame)(void) { scene_frame(canvas); }
 void EXPORT(view)(int v) { scene_view(v); }
+void EXPORT(next_view)(void) { scene_next_view(); }
 int EXPORT(view_now)(void) { return scene_view_now(); }
 void EXPORT(wild)(uint32_t seed) { scene_wild(seed); }
 int EXPORT(busy)(void) { return scene_busy(); }

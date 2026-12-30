@@ -6,7 +6,7 @@ two badges look for a mate next to each other, the two creatures have a child,
 and the child replaces both of them.
 
 > **Prototype.** The rules of life, the handshake and the storage are tested on
-> a computer. **Nothing has run on a real badge yet**, see
+> a computer. Two real badges have run it and mated. For what is still open see
 > [What is not known yet](#what-is-not-known-yet).
 
 It is for two boards only, both with a CH582M, 44 x 11 LEDs and 2 keys: the
@@ -158,14 +158,13 @@ a fingerprint of 60 children. If it changes, raise `VERSION_` in
 
 ## What is not known yet
 
-- Whether the chip advertises and scans well enough at the same time. WCH's
-  own example does it, this firmware has not been tried.
+- How well pairing works with many badges in one room. On two badges it does.
 - The signal strength of two badges held together. `NEAR` in `src/core/mate.c`
   (-52 dBm) and `MATE_RSSI_MIN` in `src/core/mate.h` (-75 dBm) are guesses.
   `s` shows the strongest signal heard.
 - How much stack is used. 4156 bytes are free for it; `s` shows what was
   never touched as `ramfree`.
-- How the faint world behind the pet looks on real LEDs, and the battery life.
+- The battery life.
 
 ## Licence
 

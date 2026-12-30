@@ -60,6 +60,12 @@ void scene_view(int v)
 		go(LIVE);
 }
 
+void scene_next_view(void)
+{
+	// The name card at the start is not a view: after it comes the first
+	scene_view(state == NAMED ? view : view + 1);
+}
+
 int scene_view_now(void)
 {
 	return view;
@@ -335,6 +341,7 @@ static void frame_egg(canvas_t c)
 	if (born && t > EGG_MIN) {
 		settle(breed_child());
 		is_new = 1;
+		view = VIEW_HOME; // whatever was on before
 		if (by_two && met < 9999)
 			met++;
 		go(HATCH);

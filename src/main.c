@@ -288,7 +288,7 @@ static void console(void)
 		p = put_n(p, "looking=", searching);
 		break;
 	case 'v':
-		scene_view(scene_view_now() + 1);
+		scene_next_view();
 		p = put_n(p, "view=", scene_view_now());
 		break;
 	default:
@@ -329,7 +329,7 @@ static void handle_keys(uint8_t keys)
 		return;
 	}
 	if ((keys & KEY1_SHORT) && !searching)
-		scene_view(scene_view_now() + 1);
+		scene_next_view();
 	if (keys & KEY1_LONG) {
 		brightness = (brightness + 1) % BRIGHTNESS_LEVELS;
 		disp_set_brightness(brightness);

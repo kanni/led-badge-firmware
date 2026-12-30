@@ -155,7 +155,7 @@ const pair = ['Left badge', 'Right badge'].map((label, i) => {
   const keys = document.createElement('div'); keys.className = 'keys';
   const k1 = document.createElement('button'), k2 = document.createElement('button');
   k1.id = 'view' + i; k2.id = 'mate' + i;
-  k1.onclick = () => b.x.view(b.x.view_now() + 1);
+  k1.onclick = () => b.x.next_view();
   k2.onclick = () => look(b, !b.x.looking());
   keys.append(k1, k2); el.append(who, keys); $('pair').append(el);
   return Object.assign(b, {names: name, gens: gen, k1, k2});

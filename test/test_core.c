@@ -96,10 +96,17 @@ static void counts(void)
 	genome_t a = wild(1), b = wild(2);
 	scene_set_met(41);
 	scene_start(&a, 1);
+	// The pet in its world comes first, and again after a birth
+	assert(scene_view_now() == VIEW_HOME);
+	scene_next_view();
+	assert(scene_view_now() == VIEW_HOME);
+	scene_next_view();
+	assert(scene_view_now() == VIEW_WORLD);
 	scene_meet(&b, 5);
 	while (!scene_newborn())
 		scene_frame(c);
 	assert(scene_met() == 42);
+	assert(scene_view_now() == VIEW_HOME);
 	while (scene_busy())
 		scene_frame(c);
 	scene_wild(3);

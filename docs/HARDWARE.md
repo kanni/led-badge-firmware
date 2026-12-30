@@ -3,8 +3,8 @@
 > These notes were made with the lean clip-playing firmware this one started
 > from. Console commands (`r`, `f`), uploads, live frames and clips mentioned
 > below belong to that firmware and do not exist in Badge Pets. The facts about
-> the board still hold. Nothing of Badge Pets itself has been measured on a
-> badge yet.
+> the board still hold. Badge Pets has run on two badges, but nothing has been
+> measured on them.
 
 USB-C badge, 44 x 11 LEDs, CH582M, 2 keys. Chip UID of the development badge:
 `CE-86-25-5A-04-DC-F7-BC`, bootloader `02.40`.

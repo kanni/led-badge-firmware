@@ -16,6 +16,7 @@ void scene_start(const genome_t *g, uint32_t rnd);
 void scene_frame(canvas_t c);      // the next frame
 
 void scene_view(int view);
+void scene_next_view(void);        // KEY1
 int scene_view_now(void);
 void scene_search(int on);         // looking for somebody
 
