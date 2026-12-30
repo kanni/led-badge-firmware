@@ -49,6 +49,7 @@ canvas{display:block;width:100%;aspect-ratio:4;background:#0b080c;border-radius:
 .crowd button:hover{background:#4d2438;color:var(--cream)}
 .crowd span{display:block;padding:6px 2px 0}
 .line{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px;margin-top:20px}
+#ages h3{margin:28px 0 0}#ages .crowd{margin-top:10px}#ages .crowd>div{padding:8px;border-radius:10px;background:#17121a;font-size:14px}
 .line .case{padding:8px;border-radius:10px}
 .line p{margin:8px 0 0;font-size:16px}
 @media(max-width:1000px){.four{grid-template-columns:repeat(2,minmax(0,1fr))}.line{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -81,6 +82,11 @@ canvas{display:block;width:100%;aspect-ratio:4;background:#0b080c;border-radius:
 <section>
 <div class="lead"><h2>The more it meets, the more it grows</h2><p>One line of descendants. Each pet is the child of the one before it and a stranger.</p></div>
 <div class="line" id="line"></div>
+</section>
+<section class="dark">
+<div class="lead"><h2>Two hundred generations</h2><p>A simulated hall of 200 badges that meet at random. Six of them at each point, not hand-picked.</p></div>
+<div class="bar lead"><button id="ages-view">Show the worlds only</button></div>
+<div id="ages"></div>
 </section>
 <script>
 {
@@ -234,6 +240,27 @@ const air = (bs, t) => bs.forEach(b => {
     w.x.start(i * 77 + 5); g = child(g, w.genome());
   }
 }
+
+// The hall, made by preview/generations.c with seed 1
+const HALL = Uint8Array.from(atob('AQAWECx632LL2zK3g3j4Jm1APCkrobxgECQGMCAAsBQCAAAAAAAAAAAAAAAAAAAAAQCs3/TC3ZC+fWc9/FeFxmh5GJnloAblIAoOMBEAsDgCwAIAAAAAAAAAAAAAAAAAAQCCoMrv92vvohKOVbi1me8Q4q3y3WMnEIQGMB0AsA8CAAAAAAAAAAAAAAAAAAAAAQB7PA+8Il7awGs2wpcg3bPmLUqHDuR0IAoOMA4AsDMCwAIAAAAAAAAAAAAAAAAAAQCh4tFQJNbcCOWc87zaEt6aC8vuCxAh1X+L8Uc7AAAAAAAAAAAAAAAAAAAAAAAAAQDdC1xJBtEEkeUFgd39aNGlfn8VZzFAIAIcMBYAsCcBAAAAAAAAAAAAAAAAAAAAAQsKqBB7J2piUhygjFnIuHC78UI0VUyDtBSD4KU2sCOCMAsEEKQasCMCAAAAAAAAAQ32wYhstBPo6hxtCnuZRJCTY0snJJYLMAlAuFGDOAuDIAIchAaHtSkCAAAAAAAAAQ4J6/UQQMuE2VyoCFiJj7XNtt4QWwk0GIRGtRxSIEIGkFggIYMsMB8AMAgA8ckeAQZ7mv0wO/vyKmucULxh3YuawcqU6PwwhXlo6QB+kQQgKAIM8UcqOAoAAAAAAAAAAQOc4nEEoJ3a7mscgbx/3ZHyWctQJ0BfkEAAkgeA1XeL8UcrOAogsDBDAAAAAAAAAQoenf7g/Bb6kYSoN91QqOSyHCep7rixVgYAIAIIhTfhkQigNAABAAAAAAAAAAAAAROYqPUFgSFC2RygjVjvuDho8UKgVZVfsCeCNAsE11iG8esMsqiC1QqmMB0AAAAAAQ72mjIwT7w3KhycAXuZRIhSYwqUJJaAkQQgIAIMEGQEMgoEhASHtSkCAAAAAAAAARSSq+tIO/RNxmnVWHsgpYgpY5krm4tfsByC4Gcu+UWqtQACNQAEkh+A1e9gAAAAARomBJl4U/tAj4RFjR7VfJwV3zn2BZbjMcYCxIIC8fgcIAommRgA1UD/OFyCAAAAARRKghopkYt0UiOMRnx/zSYqA688B5bjOBlnsCQC8Vcqhy2ykRgAwAAAAAAAAAAAARD2xe9u0+lCreCoGoSZqOSoA9hXTbhfNBABIEIchW6Q1ViC8eNOAAAAAAAAAAAAAWRFotmQ4D0FLTjnNUicA6GiEJLxx6Pj1QC9MBWJsAoC+dc88b0IRQcEAAAAAAAAAWW61PAIL7DGhyMhHT2z2vIe1tiatmrZsDQA4O4ZPmIwgVrA4/Ae8ZY+VEKohRFKAWFK6/14tem+dj8MNo2g49YuuTMXh2TnsAGW1wqK1FQy8eQ7IoiA4nmsAAAAAAAAAU4y6xeQWsJC6jiBtqXVU5yx8nWx7GQFMA4A4JyV4NyR1VL01aonIUI682+rKafrAWeMlvWKkTWAUvOJMNcySQrNYViaQJj84snX1Qi5t10C8bcxMA8AIRLqMIQAAAAAAWEF1E2QDUPeLYTBaASRNXC1wnKxdzFo8YQr8jHIJ5I51Ui51QC1AAAAAAAAAAAAAci6CeTkBQVCDVmd75IXxqd4gX34/LGe+T4d8G8q4Hb+1Y8lAAAAAAAAAAAAAAAAAcNFaCkIwB2n0ATswokJiIy+gQ1gcTZs4BEs5Nr29x2XkAeA4FLWO16HAAAAAAAAAchFCcvknPiVUCDBK0KYj4y+uvH+j4jJ893G1Yim/XuW4Wb8tT4AAAAAAAAAAAAAAcZFaL8w0tNAUfXX/lP6HHMJHXo43qNV6FaOdBQK1Si4IIrK8Z0E8XqWIQOE8tqSAckmCSR4W8tb0J7/obwJFIUxCgVVcJh35HqW8f1dtKQg8fq15D7u4J1qtTUCAAAAAcMmCTwIeIsFviuI3gdLlWpdfyOjBQEnMCvAMBmQ4SFU42EOsBACAAAAAAAAAAAA'), c => c.charCodeAt(0));
+const ages = [];
+[['Wild', 'fresh from the egg'], ['Generation 10', 'after 4 meetings per badge'], ['Generation 20', 'after 8'],
+ ['Generation 100', 'after 31'], ['Generation 200', 'after 59']].forEach(([h, t], i) => {
+  const a = document.createElement('h3'), row = document.createElement('div');
+  a.textContent = h + ', ' + t; row.className = 'crowd'; $('ages').append(a, row);
+  for (let k = 0; k < 6; k++) {
+    const el = document.createElement('div'), c = document.createElement('canvas'), n = document.createElement('span');
+    el.append(c, n); row.append(el);
+    const b = new Badge(c, 4), at = (i * 6 + k) * 48;
+    b.load(HALL.slice(at, at + 48)); b.x.view(0); ages.push(b);
+    n.textContent = `${b.name()}, ${b.x.gen() ? 'gen. ' + b.x.gen() : 'wild'}`;
+  }
+});
+let bare = 0;
+$('ages-view').onclick = () => {
+  bare ^= 1; ages.forEach(b => b.x.view(bare));
+  $('ages-view').textContent = bare ? 'Show the pets again' : 'Show the worlds only'; tick();
+};
 
 let paused = false, last = 0, clock = 0;
 const setPaused = p => { paused = p; $('pause').textContent = p ? 'Play' : 'Pause'; $('pause').setAttribute('aria-pressed', p); };
