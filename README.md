@@ -59,13 +59,46 @@ whatever their neighbours show, which on this board takes some doing: see
 export PREFIX=/path/to/RISC-V_Embedded_GCC/bin/riscv-none-embed-
 make                    # USB-C board
 make BOARD=micro-usb    # Micro USB board; changing BOARD needs make clean first
-# hold KEY2 for 3 seconds, then
+# hold KEY2 for 3 seconds (the first time: see below), then
 wchisp flash build/badgemagic-ch582.bin
 ```
+
+### The first time: getting the badge into flashing mode
+
+The firmware the badge came with has no flashing mode, so KEY2 held for 3
+seconds does nothing yet. The chip only starts its bootloader when it powers
+up with KEY2 held down, and with the battery soldered on it never powers
+down. The board is inside the case, which you have to open. There are two
+ways:
+
+1. **Disconnect the battery.** Unsolder one battery wire, hold KEY2 (the key
+   next to the USB port) and plug in the USB cable. This is the reliable way,
+   and it needs a soldering iron.
+2. **Bridge the capacitor C3.** Plug in the USB cable, hold KEY2, and touch
+   both ends of C3 for a moment with metal tweezers or a piece of wire. C3
+   sits on the power rail of the board: bridging it makes the voltage dip far
+   enough that the chip restarts, sees KEY2 held, and starts its bootloader.
+   No soldering, but it may take a few tries.
+
+![Where C3 is: next to KEY1 on the Micro USB board, next to the RESET pads on the USB-C board](assets/c3.jpg)
+
+*C3 on the Micro USB board (left) and on the USB-C board (right). Photos from the [FOSSASIA Badge Magic firmware](https://github.com/fossasia/badgemagic-firmware).*
+
+Touch C3 only. The board is live, and bridging the parts next to it can
+damage it for good.
+
+When it has worked, a single LED near the middle of the display lights up and
+the badge is on USB as `4348:55e0` for about ten seconds. Flash within that
+time. Once this firmware is on the badge you never need this again: KEY2 held
+for 3 seconds does it.
+
+### Micro USB board
 
 On the Micro USB board never run `wchisp config reset`: it switches on the
 reset pin of the chip, which is an LED pin there. See
 [docs/HARDWARE.md](docs/HARDWARE.md).
+
+### Builds and tools
 
 Every push is built by GitHub Actions and published under Releases as the
 prerelease `preview-<branch>`, with size and SHA-256: `led-badge-lean-usb-c.bin`
