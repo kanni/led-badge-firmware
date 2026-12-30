@@ -23,7 +23,7 @@
 #include "rng.h"
 
 #define MAGIC    0xC7
-#define VERSION_ 1          // raise it when a child of the same parents changes
+#define VERSION_ 2          // raise it when a child of the same parents changes
 #define THIRD    16
 #define PARTS    (GENOME_SIZE / THIRD)
 #define READY    4

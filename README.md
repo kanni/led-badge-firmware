@@ -20,7 +20,10 @@ USB. See [docs/HARDWARE.md](docs/HARDWARE.md).
 | **KEY1** | next view | brightness |
 | **KEY2** (next to USB) | look for a mate, on / off | the display goes dark: let go to switch off |
 
-- Views: the pet in its world, the world only, the pet only, the name card.
+- Views: the pet in its world, the world only, the pet only, the name card, and
+  the stats: generation (GEN), children this badge has had (MET), oddities and
+  the generation of the next one, temper (PEP and JOY), and the genes as a
+  pattern.
 - **To mate, press KEY2 on both badges** and hold them together. The search
   ends after a minute. Without it the radio is off, so nobody can change your
   pet as you walk past.
@@ -39,10 +42,18 @@ of the Game of Life, shifts, waves, noise, and combinations of planes.
 **The pet is drawn from the body genes:** outline, filling, eyes, mouth, ears,
 arms, legs, tail, gait. It grows with each generation, up to the 6th.
 
+**With age it gets weird.** At generation 10, 20, 50, 100 and 200 a pet gets one
+more oddity, out of eight: eyes all over, eyes on stalks, six arms, a second
+head, glitches, a see-through body, a moon, a loose head. Its genes say which.
+
 **A child** takes body genes and instructions from both parents, with a few
 mutations and at times an instruction neither had. Most random programs die
 out or flicker, so up to 24 candidates are run for a moment, and the first one
 is taken that stays alive, is calm, and looks different without either parent.
+
+**Worlds stay different.** Without help, a few operations that pass the trials
+easily take over a whole hall within 100 generations. So 5 of 8 children get a
+program of a wild family on top. `preview/generations.c` simulates such a hall.
 
 **Both badges work out the child for themselves.** Only the genomes and two
 random numbers cross the air. All arithmetic is in integers and gives the same
@@ -122,7 +133,7 @@ On the USB serial port. A command is a line:
 
 | | |
 |---|---|
-| `s` | status: name, generation, advertisements heard, radio errors, strongest signal in dBm, late frames, free stack |
+| `s` | status: name, generation, children, advertisements heard, radio errors, strongest signal in dBm, late frames, free stack |
 | `g` | the genome in hex |
 | `n` / `n some text` | a new wild pet, by chance or from the text |
 | `u` | back to the creature before |
@@ -152,7 +163,7 @@ a fingerprint of 60 children. If it changes, raise `VERSION_` in
 - The signal strength of two badges held together. `NEAR` in `src/core/mate.c`
   (-52 dBm) and `MATE_RSSI_MIN` in `src/core/mate.h` (-75 dBm) are guesses.
   `s` shows the strongest signal heard.
-- How much stack is used. 4164 bytes are free for it; `s` shows what was
+- How much stack is used. 4156 bytes are free for it; `s` shows what was
   never touched as `ramfree`.
 - How the faint world behind the pet looks on real LEDs, and the battery life.
 

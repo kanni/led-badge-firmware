@@ -5,6 +5,7 @@
 #include <string.h>
 #include "../src/core/breed.h"
 #include "../src/core/mate.h"
+#include "../src/core/pet.h"
 #include "../src/core/rng.h"
 #include "../src/core/scene.h"
 
@@ -43,6 +44,14 @@ int memcmp(const void *a, const void *b, size_t n)
 	return 0;
 }
 
+unsigned long strlen(const char *s)
+{
+	unsigned long n = 0;
+	while (s[n])
+		n++;
+	return n;
+}
+
 static canvas_t canvas;
 static uint8_t io[64]; // what goes in and out
 static int searching;
@@ -59,11 +68,16 @@ void EXPORT(start)(uint32_t seed)
 	breed_begin_wild(seed, &w);
 	while (!breed_step())
 		;
+	scene_set_met(0);
 	scene_start(breed_child(), seed);
 }
 
 // Starts with the genome in io
-void EXPORT(start_io)(uint32_t rnd) { scene_start((genome_t *)io, rnd); }
+void EXPORT(start_io)(uint32_t rnd)
+{
+	scene_set_met(0);
+	scene_start((genome_t *)io, rnd);
+}
 
 void EXPORT(frame)(void) { scene_frame(canvas); }
 void EXPORT(view)(int v) { scene_view(v); }
@@ -71,6 +85,13 @@ int EXPORT(view_now)(void) { return scene_view_now(); }
 void EXPORT(wild)(uint32_t seed) { scene_wild(seed); }
 int EXPORT(busy)(void) { return scene_busy(); }
 int EXPORT(looking)(void) { return searching; }
+void EXPORT(set_met)(int n) { scene_set_met(n); }
+// The oddity that came last, -1 if there is none
+int EXPORT(last_odd)(void)
+{
+	int n = pet_oddities(scene_genome());
+	return n ? pet_oddity(scene_genome(), n - 1) : -1;
+}
 int EXPORT(gen)(void) { return scene_genome()->gen; }
 void EXPORT(get_name)(void) { genome_name(scene_genome(), (char *)io); }
 void EXPORT(get_genome)(void) { memcpy(io, scene_genome(), GENOME_SIZE); }

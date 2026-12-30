@@ -24,6 +24,8 @@ static uint8_t state, view, is_new;
 static uint16_t t;          // frames in this state
 static uint32_t rnd;
 static uint8_t born;        // the search for the child is over
+static uint8_t by_two;      // the one in the egg has parents
+static uint16_t met;
 
 static void go(int s)
 {
@@ -52,6 +54,8 @@ void scene_view(int v)
 	view = v % VIEW_COUNT;
 	if (view == VIEW_WORLD)
 		world_soup(&world); // a new start every time
+	if (view == VIEW_STATS)
+		t = 0; // from the first page
 	if (state == NAMED)
 		go(LIVE);
 }
@@ -74,6 +78,7 @@ void scene_meet(const genome_t *partner, uint32_t seed)
 	other = *partner;
 	breed_begin(&me, &other, seed, &world);
 	born = 0;
+	by_two = 1;
 	go(MEET);
 }
 
@@ -81,6 +86,7 @@ void scene_wild(uint32_t seed)
 {
 	breed_begin_wild(seed, &world);
 	born = 0;
+	by_two = 0;
 	go(EGG);
 }
 
@@ -100,6 +106,16 @@ const genome_t *scene_newborn(void)
 const genome_t *scene_genome(void)
 {
 	return &me;
+}
+
+void scene_set_met(uint16_t n)
+{
+	met = n;
+}
+
+int scene_met(void)
+{
+	return met;
 }
 
 /* Drawing */
@@ -127,26 +143,92 @@ static void glyph(canvas_t c, int x, int y, uint16_t bits, int v)
 			dot(c, x + i % 3, y + i / 3, v);
 }
 
+// Capital letters, digits and + / . Returns the column after it.
+static int text(canvas_t c, int x, int y, const char *s, int v)
+{
+	for (; *s; s++, x += 4)
+		glyph(c, x, y, *s >= 'A' ? font[*s - 'A'] : *s >= '0' ? digits[*s - '0']
+				: *s == '+' ? 0x05D0 : *s == '/' ? 0x12A4 : 0, v);
+	return x;
+}
+
+static int digits_of(int n)
+{
+	return n > 999 ? 4 : n > 99 ? 3 : n > 9 ? 2 : 1;
+}
+
+static void number(canvas_t c, int x, int y, int n, int v)
+{
+	for (int i = digits_of(n) - 1; i >= 0; i--, n /= 10)
+		glyph(c, x + 4 * i, y, digits[n % 10], v);
+}
+
 static void draw_name(canvas_t c, const genome_t *g, int x, int letters)
 {
 	char name[NAME_MAX];
 	genome_name(g, name);
-	for (int i = 0; name[i] && i < letters; i++)
-		glyph(c, x + 4 * i, 1, font[name[i] - 'A'], 15);
+	if (letters < NAME_MAX - 1)
+		name[letters] = 0;
+	text(c, x, 0, name, 15);
 
-	// Its generation below, as a number after a small arrow
-	int n = g->gen, d = n > 99 ? 3 : n > 9 ? 2 : 1;
+	// Its generation below: a dot for each, or a number
 	if (letters < NAME_MAX)
 		return;
-	for (int i = 0; i < (n < 8 ? n : 8); i++) // a dot per generation
-		dot(c, x + 2 * i, 8, 9);
-	if (n > 8) {
-		for (int i = 0; i < 16; i++)
-			c[8][x + i] = 0;
-		for (int i = d - 1; i >= 0; i--, n /= 10)
-			for (int k = 0; k < 15; k++)
-				if (k < 12 && digits[n % 10] >> (14 - k) & 1)
-					dot(c, x + 4 * i + k % 3, 7 + k / 3, 7);
+	if (g->gen > 8)
+		number(c, x, 6, g->gen, 8);
+	else
+		for (int i = 0; i < g->gen; i++)
+			dot(c, x + 2 * i, 8, 9);
+}
+
+// A word on the left and a number at the right edge
+static void line_of(canvas_t c, int y, const char *word, int n, const char *after)
+{
+	text(c, 0, y, word, 9);
+	int x = COLS + 1 - 4 * (digits_of(n) + (int)strlen(after));
+	number(c, x, y, n, 15);
+	text(c, x + 4 * digits_of(n), y, after, 15);
+}
+
+static void bar(canvas_t c, int y, const char *word, int n, int of)
+{
+	int x = text(c, 0, y, word, 9) + 1, w = COLS - x;
+	for (int i = 0; i < w; i++)
+		for (int r = 1; r < 4; r++)
+			dot(c, x + i, y + r, i * of < n * w ? 13 : r == 2 ? 2 : 0);
+}
+
+#define PAGE_FRAMES 70
+static void draw_stats(canvas_t c)
+{
+	int n = pet_oddities(&me);
+	const uint8_t *b = (const uint8_t *)&me;
+
+	switch (t / PAGE_FRAMES % 4) {
+	case 0: // how old its line is, how many children this badge has had
+		line_of(c, 0, "GEN", me.gen, me.gen == 255 ? "+" : "");
+		line_of(c, 6, "MET", met, "");
+		break;
+	case 1: // oddities, and the generation that brings the next one
+		line_of(c, 0, "WEIRD", n, "/5");
+		if (n < ODD_MAX)
+			line_of(c, 6, "NEXT", odd_from[n], "");
+		else
+			text(c, 0, 6, "FULL FREAK", 15);
+		break;
+	case 2: // its temper
+		bar(c, 0, "PEP", (me.body[B_ENERGY] >> 5) + 1, 8);
+		// what makes it hop, look around and dance, see pet.c
+		bar(c, 6, "JOY", (me.body[B_MOOD] & 3) + (me.body[B_MOOD] >> 4 & 3) + 1, 7);
+		break;
+	case 3: // its genes: a column for each of the last 44 bytes
+		for (int x = 0; x < COLS; x++) {
+			int near = t % PAGE_FRAMES - x; // a light runs over them
+			for (int y = 0; y < 8; y++)
+				if (b[GENOME_SIZE - COLS + x] >> y & 1)
+					dot(c, x, 1 + y, near >= 0 && near < 4 ? 15 : 7);
+		}
+		break;
 	}
 }
 
@@ -192,7 +274,7 @@ static void draw_egg(canvas_t c, int cx, int cracks, int lean)
 static void frame_search(canvas_t c)
 {
 	// Rings go out from the creature, one every 1.2 seconds
-	pose_t p = { .facing = 1, .step = t / 4, .cheer = t / 12 & 1 };
+	pose_t p = { .facing = 1, .step = t / 4, .cheer = t / 12 & 1, .t = t };
 	p.look = t / 20 % 4 == 0 ? -1 : t / 20 % 4 == 2 ? 1 : 0;
 	int r = t % 24 + 3;
 	for (int y = 0; y < ROWS; y++) {
@@ -212,7 +294,7 @@ static void frame_meet(canvas_t c)
 	int gap = pet_half_width(&me) + pet_half_width(&other) + 6;
 	int mine = COLS / 2 - gap / 2, theirs = mine + gap;
 	int walk = t < 40 ? 40 - t : 0;
-	pose_t a = { .facing = 1, .look = 1 }, b = { .facing = -1, .look = -1 };
+	pose_t a = { .facing = 1, .look = 1, .t = t }, b = { .facing = -1, .look = -1, .t = t };
 	int hop = 0;
 
 	if (walk) {
@@ -253,6 +335,8 @@ static void frame_egg(canvas_t c)
 	if (born && t > EGG_MIN) {
 		settle(breed_child());
 		is_new = 1;
+		if (by_two && met < 9999)
+			met++;
 		go(HATCH);
 	}
 }
@@ -260,7 +344,7 @@ static void frame_egg(canvas_t c)
 static void frame_hatch(canvas_t c)
 {
 	pose_t p = { .facing = 1, .blink = t < 14, .cheer = t > 18, .happy = t > 18,
-				.step = t / 3 };
+				.step = t / 3, .t = t };
 	// It rises out of the shell
 	int down = t < 12 ? (12 - t) / 2 : 0;
 	pet_draw(c, &me, COLS / 2, ROWS - 1 + down, &p);
@@ -275,6 +359,7 @@ static void draw_card(canvas_t c, int letters)
 	int hw = pet_half_width(&me);
 	pose_t p = pet.pose;
 	p.facing = 1;
+	p.home = 0;
 	pet_draw(c, &me, hw + 3, ROWS - 1, &p);
 	draw_name(c, &me, 2 * hw + 9 > 20 ? 20 : 2 * hw + 9, letters);
 }
@@ -282,7 +367,7 @@ static void draw_card(canvas_t c, int letters)
 static void step_world(void)
 {
 	int every = 2 + me.tempo % 3; // 10, 7 or 5 steps a second
-	if (view != VIEW_PET && view != VIEW_CARD && t % every == 0) {
+	if ((view == VIEW_HOME || view == VIEW_WORLD) && t % every == 0) {
 		uint32_t before = hash32(world.p[0], sizeof(world.p[0]), 0);
 		world_step(&world, &me);
 		// A world that came to rest gets new cells
@@ -298,6 +383,7 @@ static void step_world(void)
 static void frame_live(canvas_t c)
 {
 	pet_step(&pet, &me);
+	pet.pose.home = view == VIEW_HOME;
 
 	switch (view) {
 	case VIEW_WORLD:
@@ -305,6 +391,9 @@ static void frame_live(canvas_t c)
 		break;
 	case VIEW_CARD:
 		draw_card(c, NAME_MAX);
+		break;
+	case VIEW_STATS:
+		draw_stats(c);
 		break;
 	case VIEW_HOME:
 		draw_world(c, 0);

@@ -13,8 +13,9 @@
  */
 #define SAVED_SLOTS 32
 
-int saved_load(genome_t *g);            // the newest one. 0: there is none.
-void saved_add(const genome_t *g);
+// met: how many children the badge has had
+int saved_load(genome_t *g, uint16_t *met);          // the newest one. 0: there is none.
+void saved_add(const genome_t *g, uint16_t met);
 int saved_before(int back, genome_t *g); // back = 1: the one before the newest
 
 int saved_brightness(void);

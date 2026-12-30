@@ -40,7 +40,8 @@ canvas{display:block;width:100%;aspect-ratio:4;background:#0b080c;border-radius:
 .bar form{display:flex;gap:8px;flex:1 1 320px;justify-content:flex-end}
 .bar input{flex:0 1 210px;background:var(--cream)}
 .say{min-height:1.5em;margin:14px 0 0;font-weight:500}
-.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin-top:20px}
+.four{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:20px;margin-top:20px}
+.four>div:last-child{grid-column:auto}
 .four p{font-size:16px;margin:0}
 .dark{background:var(--night);color:var(--cream)}
 .dark button{border-color:var(--cream)}.dark button:hover{background:var(--cream);color:var(--night)}
@@ -52,7 +53,7 @@ canvas{display:block;width:100%;aspect-ratio:4;background:#0b080c;border-radius:
 #ages h3{margin:28px 0 0}#ages .crowd{margin-top:10px}#ages .crowd>div{padding:8px;border-radius:10px;background:#17121a;font-size:14px}
 .line .case{padding:8px;border-radius:10px}
 .line p{margin:8px 0 0;font-size:16px}
-@media(max-width:1000px){.four{grid-template-columns:repeat(2,minmax(0,1fr))}.line{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:1000px){.four{grid-template-columns:repeat(2,minmax(0,1fr))}.four>div:last-child{grid-column:1/-1}.line{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:640px){.four{grid-template-columns:1fr}.line{grid-template-columns:repeat(2,minmax(0,1fr))}.pair{grid-template-columns:1fr;gap:8px}.hang{padding-top:36px}.hang::before{height:30px}.hang::after{top:22px}.near .hang:first-child{transform:translateY(5px)}.near .hang:last-child{transform:translateY(-5px)}.bar form{justify-content:flex-start}.bar input{flex:1}}
 @media(prefers-reduced-motion:reduce){.hang{transition:none}}
 </style>
@@ -71,7 +72,7 @@ canvas{display:block;width:100%;aspect-ratio:4;background:#0b080c;border-radius:
 </div>
 </section>
 <section style="padding-top:0">
-<div class="lead"><h2>Four ways to show the same pet</h2><p>KEY1 steps through them, so all four can be tried on a real badge.</p></div>
+<div class="lead"><h2>Five ways to show the same pet</h2><p>KEY1 steps through them, so all of them can be tried on a real badge.</p></div>
 <div class="four" id="four"></div>
 </section>
 <section class="dark">
@@ -82,6 +83,10 @@ canvas{display:block;width:100%;aspect-ratio:4;background:#0b080c;border-radius:
 <section>
 <div class="lead"><h2>The more it meets, the more it grows</h2><p>One line of descendants. Each pet is the child of the one before it and a stranger.</p></div>
 <div class="line" id="line"></div>
+</section>
+<section style="padding-top:0">
+<div class="lead"><h2>With age it gets weird</h2><p>At generation 10, 20, 50, 100 and 200 a pet gets one more oddity, out of eight. Its genes say which. Here are three pets, each at all these ages.</p></div>
+<div class="line" id="odd"></div>
 </section>
 <section class="dark">
 <div class="lead"><h2>Two hundred generations</h2><p>A simulated hall of 200 badges that meet at random. Six of them at each point, not hand-picked.</p></div>
@@ -141,7 +146,7 @@ const canvasIn = (el, label) => {
 };
 
 // The two badges
-const views = ['Pet in its world', 'World only', 'Pet only', 'Name card'];
+const views = ['Pet in its world', 'World only', 'Pet only', 'Name card', 'Stats'];
 const pair = ['Left badge', 'Right badge'].map((label, i) => {
   const el = document.createElement('div'); el.className = 'hang';
   const b = new Badge(canvasIn(el, label), 14);
@@ -186,14 +191,18 @@ $('seedform').onsubmit = e => {
   pair[0].x.wild(pair[0].x.hash_io(t.length)); setPaused(false);
 };
 
-// The four views
+// The hall, made by preview/generations.c with seed 1
+const HALL = Uint8Array.from(atob('AQAWECx632LL2zK3g3j4Jm1APCkrobxgECQGMCAAsBQCAAAAAAAAAAAAAAAAAAAAAQCs3/TC3ZC+fWc9/FeFxmh5GJnloAblIAoOMBEAsDgCwAIAAAAAAAAAAAAAAAAAAQCCoMrv92vvohKOVbi1me8Q4q3y3WMnEIQGMB0AsA8CAAAAAAAAAAAAAAAAAAAAAQB7PA+8Il7awGs2wpcg3bPmLUqHDuR0IAoOMA4AsDMCwAIAAAAAAAAAAAAAAAAAAQCh4tFQJNbcCOWc87zaEt6aC8vuCxAh1X+L8Uc7AAAAAAAAAAAAAAAAAAAAAAAAAQDdC1xJBtEEkeUFgd39aNGlfn8VZzFAIAIcMBYAsCcBAAAAAAAAAAAAAAAAAAAAAQuMsmuBNC2loWXNipOJEM/ZytiH3Ad3IBOc8e8nIAMc4EetMIsAZSOndZAItSQCAQ2sYBTpUEFygy0JTgqueh3Smygg1n6psCyC4N3HZVAe1X5O8WhawoAgAAAAAAAAAQ6LYPAQGXtEFFeMZF74mVlxzvHC/ZsskSIAtxEC1UVy4DMQwAAAFSQTNQAAtRcCAQZDTdG1WSEGWSXa1CnaEt6abMtIez8z1A/l8YkNoAIgIIoOAAAAAAAAAAAAAAAAAQOhBe5QksWYmvCcMBV/Et5uC8sc9EBRkQAAECQGkifAFSQTNZUAMEsQAAAAAAAAAQqMKLz7eXYEvink/3D9eRClUq7IsuWLIAIAMDgAsCYBtSaCNjUBIAYCAAAAAAAAAROLsskQ8rFwoWVd2+34EMMveMIQ3ECpIQINIAMM8RwWhS0SEKQeAAAAAAAAAAAAAQ6sTRS154dyUS0JXwquLzZSbCggzz+p1X5M8WhawoIgFSQGNQAAIAoOMDQAsBgCART6YOBG6/OYcs0FzXa/8HG7chsQZLEz8cEqwAIgsSVCMisBFaQaNQIAtRgC2h0zARqs6HK1pMX1gp3DDwr4IalU11psD3lnwQFARQoAIEKcMCswFSYGhba5kQAAAAAAARRnZcWp/ulkxsDDkwqJLz26VTpH0OXAIAMIsCQiJGIMtC4iMAcAwAEAAAAAAAAAARCdKMlGLaQEPRVdKHDisnmt0F/I2rUshVqNtSaSkSAANhUB1SzgEEAWMSIBAAAAAWQoUFLziJ6Z/7pw2cbDvPVdmXKigh0z8+CwsQsRIhIctBFChVpTAAAAAAAAAAAAAWWIFA21jTyYZ31bTxh1tiet/zmwAALvsBcCIAIAIgIEtQkKMB0AAAAAAAAAAAAAAWEomolHubq/xvB56WpCEO0eIXyF15IkIAIdspACMBcAMBhk8SEz4Ky2AAAAAAAAAU6IZeqePLl3ROSj1WRWvFpbQOCmM/0z8TsTZXRU1fYGZXwcMBIIwAEAAAAAAAAAAWdNpwy16A6/XS7eimQzR771qNrEeCiL1bhUFUGWsAsF8bFXI0IIRQQEtQ4CAAAAAWF2ZR3zH69Fyalcdtv9xvL2zXLvDIkzIwP9sBdS8a9HMAAAsCkCIAIMMBIAwAEAAciIyCrJXEGaoT9vQ6BFergkbTLaz01ZRQoEtQ4C8aweLAJUFaQ6AAAAAAAAAAAAAcMoyICDTgLumJ3VZEw6NfVz5G0I7noORQpEMFRgMBDA1dpg8fcXIAoOsDkBAAAAAcjYmhe1N+bo5J03Jv/mAH/25JoIDJJLsaEC8YuOwAsAIXAAtQAAAAAAAAAAAAAAAcYoZa+163KJCbTwvwn2DEgIQi4WUEHcFYQGNQcA2gIFkQgEISoNdETBAAAAAAAAAckoyHW1fqC//5LVBIVdekhFupQW/ch38WpYKjKchR4Y1dn5AAAAAAAAAAAAAAAAAcOIyOeDqEFUSZKDBZa9ajwVCVtKUMAOtS0CZesXIIIdh5aSJRjOMBoAFSQGNQwA'), c => c.charCodeAt(0));
+
+// The five views, on one of the hall
 [['Pet in its world', 'The world glows behind it. Where the pet lands from a jump, the cells come alive.'],
  ['World only', 'The cellular automaton at full brightness: a program of up to 8 instructions, written by its genes.'],
  ['Pet only', 'The clearest picture from across a table, and the easiest on the battery.'],
- ['Name card', 'Its name is made of the names of its parents. The dots count generations.']].forEach(([h, t], i) => {
+ ['Name card', 'Its name is made of the names of its parents. Below it is its generation.'],
+ ['Stats', 'Generation, meetings, oddities, temper (pep and joy) and its genes as a pattern, one page after the other.']].forEach(([h, t], i) => {
   const el = document.createElement('div');
   const b = new Badge(canvasIn(el, h), 7);
-  b.x.start(35); b.x.view(i);
+  b.load(HALL.slice(15 * 48, 16 * 48)); b.x.set_met(9); b.x.view(i);
   const a = document.createElement('h3'), p = document.createElement('p'); a.textContent = h; p.textContent = t;
   el.append(a, p); $('four').append(el);
 });
@@ -241,8 +250,6 @@ const air = (bs, t) => bs.forEach(b => {
   }
 }
 
-// The hall, made by preview/generations.c with seed 1
-const HALL = Uint8Array.from(atob('AQAWECx632LL2zK3g3j4Jm1APCkrobxgECQGMCAAsBQCAAAAAAAAAAAAAAAAAAAAAQCs3/TC3ZC+fWc9/FeFxmh5GJnloAblIAoOMBEAsDgCwAIAAAAAAAAAAAAAAAAAAQCCoMrv92vvohKOVbi1me8Q4q3y3WMnEIQGMB0AsA8CAAAAAAAAAAAAAAAAAAAAAQB7PA+8Il7awGs2wpcg3bPmLUqHDuR0IAoOMA4AsDMCwAIAAAAAAAAAAAAAAAAAAQCh4tFQJNbcCOWc87zaEt6aC8vuCxAh1X+L8Uc7AAAAAAAAAAAAAAAAAAAAAAAAAQDdC1xJBtEEkeUFgd39aNGlfn8VZzFAIAIcMBYAsCcBAAAAAAAAAAAAAAAAAAAAAQsKqBB7J2piUhygjFnIuHC78UI0VUyDtBSD4KU2sCOCMAsEEKQasCMCAAAAAAAAAQ32wYhstBPo6hxtCnuZRJCTY0snJJYLMAlAuFGDOAuDIAIchAaHtSkCAAAAAAAAAQ4J6/UQQMuE2VyoCFiJj7XNtt4QWwk0GIRGtRxSIEIGkFggIYMsMB8AMAgA8ckeAQZ7mv0wO/vyKmucULxh3YuawcqU6PwwhXlo6QB+kQQgKAIM8UcqOAoAAAAAAAAAAQOc4nEEoJ3a7mscgbx/3ZHyWctQJ0BfkEAAkgeA1XeL8UcrOAogsDBDAAAAAAAAAQoenf7g/Bb6kYSoN91QqOSyHCep7rixVgYAIAIIhTfhkQigNAABAAAAAAAAAAAAAROYqPUFgSFC2RygjVjvuDho8UKgVZVfsCeCNAsE11iG8esMsqiC1QqmMB0AAAAAAQ72mjIwT7w3KhycAXuZRIhSYwqUJJaAkQQgIAIMEGQEMgoEhASHtSkCAAAAAAAAARSSq+tIO/RNxmnVWHsgpYgpY5krm4tfsByC4Gcu+UWqtQACNQAEkh+A1e9gAAAAARomBJl4U/tAj4RFjR7VfJwV3zn2BZbjMcYCxIIC8fgcIAommRgA1UD/OFyCAAAAARRKghopkYt0UiOMRnx/zSYqA688B5bjOBlnsCQC8Vcqhy2ykRgAwAAAAAAAAAAAARD2xe9u0+lCreCoGoSZqOSoA9hXTbhfNBABIEIchW6Q1ViC8eNOAAAAAAAAAAAAAWRFotmQ4D0FLTjnNUicA6GiEJLxx6Pj1QC9MBWJsAoC+dc88b0IRQcEAAAAAAAAAWW61PAIL7DGhyMhHT2z2vIe1tiatmrZsDQA4O4ZPmIwgVrA4/Ae8ZY+VEKohRFKAWFK6/14tem+dj8MNo2g49YuuTMXh2TnsAGW1wqK1FQy8eQ7IoiA4nmsAAAAAAAAAU4y6xeQWsJC6jiBtqXVU5yx8nWx7GQFMA4A4JyV4NyR1VL01aonIUI682+rKafrAWeMlvWKkTWAUvOJMNcySQrNYViaQJj84snX1Qi5t10C8bcxMA8AIRLqMIQAAAAAAWEF1E2QDUPeLYTBaASRNXC1wnKxdzFo8YQr8jHIJ5I51Ui51QC1AAAAAAAAAAAAAci6CeTkBQVCDVmd75IXxqd4gX34/LGe+T4d8G8q4Hb+1Y8lAAAAAAAAAAAAAAAAAcNFaCkIwB2n0ATswokJiIy+gQ1gcTZs4BEs5Nr29x2XkAeA4FLWO16HAAAAAAAAAchFCcvknPiVUCDBK0KYj4y+uvH+j4jJ893G1Yim/XuW4Wb8tT4AAAAAAAAAAAAAAcZFaL8w0tNAUfXX/lP6HHMJHXo43qNV6FaOdBQK1Si4IIrK8Z0E8XqWIQOE8tqSAckmCSR4W8tb0J7/obwJFIUxCgVVcJh35HqW8f1dtKQg8fq15D7u4J1qtTUCAAAAAcMmCTwIeIsFviuI3gdLlWpdfyOjBQEnMCvAMBmQ4SFU42EOsBACAAAAAAAAAAAA'), c => c.charCodeAt(0));
 const ages = [];
 [['Wild', 'fresh from the egg'], ['Generation 10', 'after 4 meetings per badge'], ['Generation 20', 'after 8'],
  ['Generation 100', 'after 31'], ['Generation 200', 'after 59']].forEach(([h, t], i) => {
@@ -255,6 +262,14 @@ const ages = [];
     b.load(HALL.slice(at, at + 48)); b.x.view(0); ages.push(b);
     n.textContent = `${b.name()}, ${b.x.gen() ? 'gen. ' + b.x.gen() : 'wild'}`;
   }
+});
+// The same three genomes, only older
+const oddities = ['eyes all over', 'eyes on stalks', 'six arms', 'a second head', 'glitches', 'see-through', 'a moon', 'a loose head'];
+for (const k of [1, 3, 5]) [6, 10, 20, 50, 100, 200].forEach(gen => {
+  const el = document.createElement('div'), b = new Badge(canvasIn(el, 'Generation ' + gen), 5), p = document.createElement('p');
+  const g = HALL.slice(k * 48, k * 48 + 48); g[1] = gen;
+  b.load(g); b.x.view(2); p.textContent = `Gen. ${gen}: ${gen < 10 ? 'normal' : '+ ' + oddities[b.x.last_odd()]}`;
+  el.append(p); $('odd').append(el);
 });
 let bare = 0;
 $('ages-view').onclick = () => {

@@ -174,18 +174,35 @@ static const ins_t *code_at(const genome_t *g, int i)
  * work on each other's cells. origin says for each instruction which parent
  * it is from: 0, 1 or 2 for neither.
  */
+static int full_of(const genome_t *g, int op) // may there be another one?
+{
+	int n = 0;
+	for (int i = 0; i < CODE_LEN; i++)
+		n += INS_OP(&g->code[i]) == op;
+	return n >= (op == OP_ANTS || op == OP_SWELL || op == OP_CUT ? 1 : 2);
+}
+
+/*
+ * Left to themselves, the few operations that pass the trials most easily
+ * take over a whole hall within a hundred generations. So more than half of
+ * the children get a program of a wild family on top, and no operation may
+ * come up too often. See preview/generations.c.
+ */
+#define FRESH 5 // of 8 children
+
 static void cross_code(genome_t *c, const genome_t *a, const genome_t *b,
 			uint32_t *rng, uint8_t *origin)
 {
 	const genome_t *p[2] = { a, b };
 	int len[2], from[2], at[2] = { 0, 0 }, n = 0;
+	int fresh = R(8) < FRESH, share = fresh ? 3 : CODE_LEN / 2;
 
 	memset(c->code, 0, sizeof(c->code));
 	memset(origin, 2, CODE_LEN);
 	for (int i = 0; i < 2; i++) {
 		int have = code_len(p[i]);
-		int most = have < CODE_LEN / 2 ? have : CODE_LEN / 2;
-		len[i] = have <= CODE_LEN / 2 && R(3) ? have
+		int most = have < share ? have : share;
+		len[i] = have <= share && R(3) ? have
 				: most ? 1 + (int)R(most) : 0;
 		if (len[i] == 1 && have > 1)
 			len[i] = 2;
@@ -197,9 +214,11 @@ static void cross_code(genome_t *c, const genome_t *a, const genome_t *b,
 		int who = shuffled ? (int)R(2) : at[first] < len[first] ? first : !first;
 		if (at[who] >= len[who])
 			who = !who;
+		const ins_t *x = code_at(p[who], from[who] + at[who]++);
+		if (full_of(c, INS_OP(x)))
+			continue;
 		origin[n] = who;
-		c->code[n++] = *code_at(p[who], from[who] + at[who]);
-		at[who]++;
+		c->code[n++] = *x;
 	}
 
 	// Changes that come from neither parent
@@ -212,13 +231,14 @@ static void cross_code(genome_t *c, const genome_t *a, const genome_t *b,
 		if (!R(12)) // another plane
 			x->op ^= 1 << R(4);
 	}
-	if (n < CODE_LEN && !R(3)) {
-		// Fresh blood: an instruction such as wild creatures have, so
-		// that none of them dies out in a crowd
+	if (fresh) {
 		genome_t w;
 		wild_code(&w, rng);
-		c->code[n] = *code_at(&w, R(code_len(&w)));
-		c->code[n].op &= ~0x0A; // plane 0 or 1
+		for (int k = 0; k < code_len(&w) && n < CODE_LEN; k++) {
+			const ins_t *x = code_at(&w, k);
+			if (!full_of(c, INS_OP(x)))
+				c->code[n++] = *x;
+		}
 	}
 }
 

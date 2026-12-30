@@ -12,7 +12,7 @@ job() { # name, command
 	name=$1; shift
 	( sh -c "$*" > "$T/$name.log" 2>&1; echo $? > "$T/$name.status" ) &
 }
-job core    "$CC -DFINGERPRINT=0xc72ca9f2 -o $T/core test/test_core.c $LIFE && $T/core"
+job core    "$CC -DFINGERPRINT=0x6ed46c3b -o $T/core test/test_core.c $LIFE && $T/core"
 job any     "$CC -DFINGERPRINT=0 -o $T/any test/test_core.c $LIFE && $T/any any"
 job mate    "$CC -o $T/mate test/test_mate.c $LIFE && $T/mate"
 job saved   "$CC -Itest/stubs -o $T/saved test/test_saved.c src/saved.c $LIFE && $T/saved"

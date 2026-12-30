@@ -82,7 +82,7 @@ static void next_frame(void)
 
 	const genome_t *child = scene_newborn();
 	if (child)
-		saved_add(child);
+		saved_add(child, scene_met());
 }
 
 static void play(void)
@@ -242,6 +242,7 @@ static void console(void)
 		p = put_s(p, "pets " VERSION " ");
 		p = put_s(p, name);
 		p = put_n(p, " gen=", scene_genome()->gen);
+		p = put_n(p, " met=", scene_met());
 		p = put_n(p, " view=", scene_view_now());
 		p = put_n(p, " busy=", scene_busy());
 		p = put_n(p, " radio=", radio_is_on());
@@ -274,7 +275,7 @@ static void console(void)
 		if (searching || scene_busy()) {
 			p = put_s(p, "busy");
 		} else if (saved_before(1, &g)) {
-			saved_add(&g);
+			saved_add(&g, scene_met());
 			scene_start(&g, noise);
 			p = put_s(p, "the one before is back");
 		} else {
@@ -425,7 +426,9 @@ int main()
 
 	GET_UNIQUE_ID(uid);
 	noise = hash32(uid, sizeof(uid), batt_raw());
-	if (saved_load(&g)) {
+	uint16_t met = 0;
+	if (saved_load(&g, &met)) {
+		scene_set_met(met);
 		scene_start(&g, noise);
 	} else {
 		// The very first start: the creature of this very chip hatches

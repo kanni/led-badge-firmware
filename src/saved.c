@@ -5,17 +5,18 @@
 #include "saved.h"
 #include "core/rng.h"
 
-#define MAGIC       0x54455031 // "1PET"
+#define MAGIC       0x54455032 // "2PET"
 #define BRIGHT_ADDR 0x7E00
 #define PAGE        256
 
 typedef struct {
 	uint32_t magic, number; // counts up with every creature
 	genome_t g;
+	uint32_t met;           // children this badge has had
 	uint32_t check;         // hash of everything before it
 } __attribute__((aligned(4))) record_t;
 
-_Static_assert(sizeof(record_t) == 60, "record_t has holes");
+_Static_assert(sizeof(record_t) == 64, "record_t has holes");
 
 static int newest = -1;         // slot
 static uint32_t newest_number;
@@ -27,7 +28,7 @@ static int read_slot(int slot, record_t *r)
 		&& r->check == hash32(r, sizeof(*r) - 4, 0);
 }
 
-int saved_load(genome_t *g)
+int saved_load(genome_t *g, uint16_t *met)
 {
 	record_t r;
 	newest = -1;
@@ -36,6 +37,7 @@ int saved_load(genome_t *g)
 			newest = i;
 			newest_number = r.number;
 			*g = r.g;
+			*met = r.met;
 		}
 	}
 	return newest >= 0;
@@ -53,9 +55,10 @@ int saved_before(int back, genome_t *g)
 	return 1;
 }
 
-void saved_add(const genome_t *g)
+void saved_add(const genome_t *g, uint16_t met)
 {
-	record_t r = { .magic = MAGIC, .number = newest < 0 ? 1 : newest_number + 1, .g = *g };
+	record_t r = { .magic = MAGIC, .number = newest < 0 ? 1 : newest_number + 1, .g = *g,
+			.met = met };
 	int slot = (newest + 1) % SAVED_SLOTS;
 
 	r.check = hash32(&r, sizeof(r) - 4, 0);

@@ -55,15 +55,17 @@ static genome_t make(int i)
 int main(void)
 {
 	genome_t g, want;
+	uint16_t met = 0;
 
 	memset(flash, 0x5A, sizeof(flash)); // left over from another firmware
-	assert(!saved_load(&g));
+	assert(!saved_load(&g, &met));
 	assert(saved_brightness() == 1);
 	for (int i = 0; i < 100; i++) {
 		g = make(i);
-		saved_add(&g);
-		assert(saved_load(&g));
+		saved_add(&g, i * 3);
+		assert(saved_load(&g, &met));
 		want = make(i);
+		assert(met == i * 3);
 		assert(!memcmp(&g, &want, sizeof(g)));
 		for (int back = 1; back < SAVED_SLOTS; back++) {
 			int there = saved_before(back, &g);
@@ -72,19 +74,19 @@ int main(void)
 			assert(!there || !memcmp(&g, &want, sizeof(g)));
 		}
 	}
-	for (int at = 0; at <= 61; at++) {
+	for (int at = 0; at <= 65; at++) {
 		genome_t old, new = make(1000 + at);
-		saved_load(&old);
+		saved_load(&old, &met);
 		cut = at;
 		if (!setjmp(power))
-			saved_add(&new);
+			saved_add(&new, 7);
 		cut = -1;
-		assert(saved_load(&g));
+		assert(saved_load(&g, &met));
 		// The old one or the new one, never anything else
 		assert(!memcmp(&g, &old, sizeof(g)) || !memcmp(&g, &new, sizeof(g)));
-		assert(at < 61 || !memcmp(&g, &new, sizeof(g)));
+		assert(at < 65 || !memcmp(&g, &new, sizeof(g)));
 	}
 	saved_set_brightness(3);
-	assert(saved_brightness() == 3 && saved_load(&g));
+	assert(saved_brightness() == 3 && saved_load(&g, &met));
 	puts("saved: ok");
 }

@@ -69,6 +69,45 @@ static void same_child(void)
 	assert(sum == FINGERPRINT);
 }
 
+// An oddity more at each milestone, never the same one twice, and those of
+// before stay
+static void oddities(void)
+{
+	for (int i = 0; i < 200; i++) {
+		genome_t g = wild(i);
+		int before = 0;
+		for (int gen = 0; gen < 256; gen++) {
+			g.gen = gen;
+			int n = pet_oddities(&g), all = 0;
+			assert(n == (gen >= 10) + (gen >= 20) + (gen >= 50)
+						+ (gen >= 100) + (gen >= 200));
+			for (int k = 0; k < n; k++)
+				all |= 1 << pet_oddity(&g, k);
+			assert(__builtin_popcount(all) == n && (all & before) == before);
+			before = all;
+		}
+	}
+}
+
+// A birth of two counts, a wild one does not
+static void counts(void)
+{
+	canvas_t c;
+	genome_t a = wild(1), b = wild(2);
+	scene_set_met(41);
+	scene_start(&a, 1);
+	scene_meet(&b, 5);
+	while (!scene_newborn())
+		scene_frame(c);
+	assert(scene_met() == 42);
+	while (scene_busy())
+		scene_frame(c);
+	scene_wild(3);
+	while (!scene_newborn())
+		scene_frame(c);
+	assert(scene_met() == 42);
+}
+
 // Any bytes at all may come over the air
 static void any_genome(void)
 {
@@ -113,7 +152,10 @@ int main(int n, char **v)
 	setvbuf(stdout, NULL, _IONBF, 0);
 	if (n > 1 && v[1][0] == 'a')
 		any_genome();
-	else
+	else {
+		oddities();
+		counts();
 		same_child();
+	}
 	printf("core %s: ok\n", n > 1 ? v[1] : "");
 }
