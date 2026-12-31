@@ -1,4 +1,4 @@
-import CoreBluetooth
+@preconcurrency import CoreBluetooth
 import Foundation
 
 /// A way to a badge. Commands and answers are lines, see src/console.c.

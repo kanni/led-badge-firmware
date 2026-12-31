@@ -54,6 +54,9 @@ jobs:
           codesign --verify --strict "$app"
           lipo -archs "$app/Contents/MacOS/BadgePets"
           ditto -c -k --keepParent "$app" dist/BadgePets-mac.zip
+          cp trial/mac/app.png dist/app-mac.png
+          cp trial/ios/phone.png dist/app-iphone.png
+          cp trial/ios/phone-connect.png dist/app-iphone-connect.png
 
       - uses: actions/upload-artifact@v4
         with:
@@ -131,5 +134,5 @@ jobs:
             line micro-usb "first generation with Micro USB. Do not run \`wchisp config reset\` on this board, see docs/HARDWARE.md"
             echo "- \`BadgePets-mac.zip\`: the app for the Mac, see app/README.md"
           } > notes.md
-          gh release create "$tag" dist/*.bin dist/*.sha256 dist/*.elf dist/*.zip \
+          gh release create "$tag" dist/*.bin dist/*.sha256 dist/*.elf dist/*.zip dist/*.png \
             --target "$GITHUB_SHA" --prerelease --title "$title" --notes-file notes.md

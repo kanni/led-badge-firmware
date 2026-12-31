@@ -80,8 +80,13 @@ static void frame_tick(void) // in the display interrupt
 	tmos_set_event(task, EV_FRAME);
 }
 
+static void phone(int on);
+
 static void next_frame(void)
 {
+	// A phone that has gone does not come back in once the stats are gone
+	if (radio_is_on() == RADIO_PHONE && !link_up() && scene_view_now() != VIEW_STATS)
+		phone(0);
 	scene_frame(canvas);
 	to_display();
 	disp_queue_px(fbl, 1, FRAME_MS * 1000);
@@ -171,7 +176,8 @@ static void search(int on)
 
 /*
  * A phone can connect while the stats are on the display, and only then: it
- * may do everything the console can. Turning the page with KEY1 ends it.
+ * may do everything the console can. Once connected it stays, also when a
+ * birth changes the view, until KEY1 turns the page.
  */
 static void phone(int on)
 {

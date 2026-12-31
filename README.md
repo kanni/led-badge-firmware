@@ -129,16 +129,26 @@ reset pin of the chip, which is an LED pin there. See
 
 ## Console
 
-On the USB serial port. A command is a line:
+A command is a line, and so is its answer. It works over USB (HID, and a serial
+port on Linux) and over Bluetooth, as Nordic's UART service, **while the badge
+shows its stats**. Turning the page with KEY1 ends a Bluetooth connection.
+[The app](app/README.md) for Mac and iPhone uses it.
 
 | | |
 |---|---|
 | `s` | status: name, generation, children, advertisements heard, radio errors, strongest signal in dBm, late frames, free stack |
 | `g` | the genome in hex |
+| `h 5` | the creature 5 births ago: its number, the children the badge had by then, its genome |
 | `n` / `n some text` | a new wild pet, by chance or from the text |
-| `u` | back to the creature before |
+| `t` | a test mating: a child with a made-up stranger |
+| `a 50` | the same pet, of generation 50 |
+| `u` / `b 5` | back to the creature before / 5 births ago |
 | `m` | look for a mate, as KEY2 |
 | `v` | next view |
+| `reset` | forgets everything, then the first pet of this badge hatches again |
+
+**Flashing does not reset a badge.** The pets are in data flash, which the
+flashing tool leaves alone. Use `reset`.
 
 The last 32 creatures are kept in data flash.
 
@@ -149,7 +159,10 @@ The last 32 creatures are kept in data flash.
 | `src/core/` | all rules of life, no hardware: `genome`, `world`, `pet`, `breed` (finding a child), `mate` (handshake), `scene` (what is on the display) |
 | `src/ble/radio.c` | advertises and scans at the same time |
 | `src/saved.c` | creatures in data flash, safe against losing power |
-| `src/main.c` | keys, console, display |
+| `src/console.c` | the commands |
+| `src/ble/link.c` | the console over Bluetooth |
+| `src/main.c` | keys, display |
+| `app/` | the app for Mac and iPhone |
 | `test/run.sh` | tests on the host, about 10 seconds |
 
 **Badges only have the same child if they run the same rules.** The test keeps
@@ -162,8 +175,9 @@ a fingerprint of 60 children. If it changes, raise `VERSION_` in
 - The signal strength of two badges held together. `NEAR` in `src/core/mate.c`
   (-52 dBm) and `MATE_RSSI_MIN` in `src/core/mate.h` (-75 dBm) are guesses.
   `s` shows the strongest signal heard.
-- How much stack is used. 4156 bytes are free for it; `s` shows what was
+- How much stack is used. 3970 bytes are free for it; `s` shows what was
   never touched as `ramfree`.
+- Bluetooth connections from a phone and the USB HID channel, which are new.
 - The battery life.
 
 ## Licence

@@ -47,6 +47,7 @@ _Static_assert(sizeof(genome_t) == GENOME_SIZE, "genome_t has holes");
 void genome_wild(genome_t *g, uint32_t seed);
 
 // Up to 6 letters and a zero
+#undef NAME_MAX // some systems have one for files
 #define NAME_MAX 7
 void genome_name(const genome_t *g, char *out);
 
