@@ -62,6 +62,7 @@ src/scan.c \
 src/keys.c \
 src/power.c \
 src/saved.c \
+src/console.c \
 src/core/genome.c \
 src/core/breed.c \
 src/core/world.c \
@@ -70,6 +71,7 @@ src/core/scene.c \
 src/core/mate.c \
 src/ble/setup.c \
 src/ble/radio.c \
+src/ble/link.c \
 src/usb/utils.c \
 src/usb/setup.c \
 src/usb/ctrl.c \

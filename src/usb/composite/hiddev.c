@@ -44,7 +44,7 @@ static USB_ENDP_DESCR read_ep_desc = {
 	.bEndpointAddress = 0x80 | EP_NUM, /* IN endpoint */
 	.bmAttributes = 0x03, /* exchange data over Interrupt */
 	.wMaxPacketSize = MAX_PACKET_SIZE, /* bytes */
-	.bInterval = 0xff /* polling interval */
+	.bInterval = 2 /* ms between two polls */
 };
 
 static USB_ENDP_DESCR write_ep_desc = {
@@ -53,7 +53,7 @@ static USB_ENDP_DESCR write_ep_desc = {
 	.bEndpointAddress = EP_NUM, /* IN endpoint */
 	.bmAttributes = 0x03, /* exchange data over Interrupt */
 	.wMaxPacketSize = MAX_PACKET_SIZE, /* bytes */
-	.bInterval = 8 /* polling interval */
+	.bInterval = 2 /* ms between two polls */
 };
 
 static const uint8_t report_desc[] = {
@@ -138,76 +138,76 @@ static void hid_request_handler(USB_SETUP_REQ * request)
 
 static volatile uint16_t transferred;
 
+/*
+ * As in cdc-serial.c: the control register holds the state of both
+ * directions, and each one changes its own bits only. A bus reset sets both
+ * toggles back, see ctrl.c.
+ */
+static void ep_set(uint8_t mask, uint8_t bits)
+{
+	R8_UEP1_CTRL = (R8_UEP1_CTRL & ~mask) | bits;
+}
+
 static void ep_handler()
 {
 	_TRACE();
-	static int tog;
-	uint8_t token = R8_USB_INT_ST & MASK_UIS_TOKEN;
+	uint8_t st = R8_USB_INT_ST;
 
-	switch(token) {
+	switch (st & MASK_UIS_TOKEN) {
 	case UIS_TOKEN_OUT:
-		if (on_write)
-			on_write(ep_out, R8_USB_RX_LEN);
-		set_handshake(EP_NUM, USB_ACK, tog, 0);
-		tog = !tog;
+		// A packet with the wrong toggle is one that was sent again
+		if (st & RB_U_TOG_OK) {
+			if (on_write)
+				on_write(ep_out, R8_USB_RX_LEN);
+			R8_UEP1_CTRL ^= RB_UEP_R_TOG;
+		}
 		break;
 
 	case UIS_TOKEN_IN:
-		if (transferred == 0) {
-			transferred = 1;
-		} else {
-			set_handshake(EP_NUM, USB_NAK, 1, 0);
-		}
+		// Sent and confirmed: nothing more until the next report
+		ep_set(MASK_UEP_T_RES, UEP_T_RES_NAK);
+		R8_UEP1_CTRL ^= RB_UEP_T_TOG;
+		transferred = 1;
 		break;
-		break;
-	
+
 	default:
 		break;
 	}
 }
 
-// In case we want to send something to the host,
-// or want to see the log over hidraw by `cat /dev/hidrawX`
-void hiddev_fill_IN(uint8_t *buf, uint8_t len)
-{
-	if (len > read_ep_desc.wMaxPacketSize)
-		return;
-
-	static int tog;
-
-	memcpy(ep_in, buf, len);
-	set_handshake(EP_NUM, USB_ACK, tog, len);
-
-	tog = !tog;
-	transferred = 0;
-}
-
 static int wait_until_sent(uint16_t timeout_ms)
 {
-	while(timeout_ms--) {
-		if (transferred) {
+	while (timeout_ms--) {
+		if (transferred)
 			return 0;
-		}
 		DelayMs(1);
 	}
 	return -1;
 }
 
+// In reports of 64 bytes, as the descriptor promises. The last one is filled
+// up with zeros.
 int hiddev_tx_poll(uint8_t *buf, int len, uint16_t timeout_ms)
 {
-	int i = 0;
-	while (len > read_ep_desc.wMaxPacketSize) {
-		hiddev_fill_IN(buf + i, read_ep_desc.wMaxPacketSize);
-		if (wait_until_sent(timeout_ms))
+	while (len > 0) {
+		int n = len < MAX_PACKET_SIZE ? len : MAX_PACKET_SIZE;
+		memset(ep_in, 0, MAX_PACKET_SIZE);
+		memcpy(ep_in, buf, n);
+		transferred = 0;
+		PFIC_DisableIRQ(USB_IRQn);
+		R8_UEP1_T_LEN = MAX_PACKET_SIZE;
+		ep_set(MASK_UEP_T_RES, UEP_T_RES_ACK);
+		PFIC_EnableIRQ(USB_IRQn);
+		if (wait_until_sent(timeout_ms)) {
+			// Nobody is reading: take the packet back
+			PFIC_DisableIRQ(USB_IRQn);
+			ep_set(MASK_UEP_T_RES, UEP_T_RES_NAK);
+			PFIC_EnableIRQ(USB_IRQn);
 			return -1;
-
-		i += read_ep_desc.wMaxPacketSize;
-		len -= read_ep_desc.wMaxPacketSize;
+		}
+		buf += n;
+		len -= n;
 	}
-	hiddev_fill_IN(buf + i, len);
-	if (wait_until_sent(timeout_ms))
-		return -1;
-
 	return 0;
 }
 

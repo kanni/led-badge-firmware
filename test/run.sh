@@ -16,6 +16,7 @@ job core    "$CC -DFINGERPRINT=0x6ed46c3b -o $T/core test/test_core.c $LIFE && $
 job any     "$CC -DFINGERPRINT=0 -o $T/any test/test_core.c $LIFE && $T/any any"
 job mate    "$CC -o $T/mate test/test_mate.c $LIFE && $T/mate"
 job saved   "$CC -Itest/stubs -o $T/saved test/test_saved.c src/saved.c $LIFE && $T/saved"
+job console "$CC -Itest/stubs -o $T/console test/badge_host.c src/console.c src/saved.c $LIFE && $T/console"
 job scan    "$CC $SCAN -DLED_T_PB6 -o $T/scan test/test_scan.c test/ref/leddrv.c src/scan.c && $T/scan"
 # The Micro USB board: pin T on PB23, as the FOSSASIA driver has it by default
 job scan_mu "$CC $SCAN -DBOARD_MICRO_USB -o $T/scan_mu test/test_scan.c test/ref/leddrv.c src/scan.c && $T/scan_mu"

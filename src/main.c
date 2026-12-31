@@ -16,10 +16,12 @@
 #include "ISP583.h"
 #include "CH58xBLE_LIB.h"
 
+#include "app.h"
 #include "display.h"
 #include "keys.h"
 #include "power.h"
 #include "saved.h"
+#include "ble/link.h"
 #include "ble/radio.h"
 #include "core/mate.h"
 #include "core/rng.h"
@@ -36,14 +38,18 @@
 #define EV_TIMEOUT  (1 << 4) // nobody came
 #define EV_SILENT   (1 << 5) // the other badge has had time to notice
 
+#define EV_PHONE    (1 << 6) // no phone came
+
 #define SEARCH_MS   (60 * 1000)
+#define PHONE_MS    (120 * 1000)
 
 static tmosTaskID task = INVALID_TASK_ID;
 static uint8_t charge_screen, off_pending, searching, brightness;
 static uint32_t noise;      // everything random starts here
 static uint32_t late;       // frames that came too late
-static char line[64];       // from the console
-static volatile uint8_t line_len;
+static char line[64];       // a command
+static volatile uint8_t line_from; // where it came from, 0: there is none
+enum { FROM_SERIAL = 1, FROM_HID, FROM_PHONE };
 
 /*
  * The moment of a key press, on a 60 MHz clock, is as random as it gets
@@ -152,8 +158,8 @@ static void search(int on)
 		mate_begin(scene_genome(), noise);
 		searching = 1;
 		tmos_stop_task(task, EV_SILENT);
-		if (!radio_is_on())
-			radio_start(mate_ad, heard);
+		tmos_stop_task(task, EV_PHONE);
+		radio_start(mate_ad, heard);
 		tmos_start_task(task, EV_TIMEOUT, MS(SEARCH_MS));
 	} else {
 		searching = 0;
@@ -163,50 +169,70 @@ static void search(int on)
 	scene_search(on);
 }
 
-/* Console on the USB serial port. A command is a line. */
-
-static void console_rx(uint8_t *buf, uint16_t len) // in the USB interrupt
+/*
+ * A phone can connect while the stats are on the display, and only then: it
+ * may do everything the console can. Turning the page with KEY1 ends it.
+ */
+static void phone(int on)
 {
-	static uint8_t n;
+	if (searching || scene_busy() || radio_is_on() == RADIO_MATE)
+		return;
+	if (on) {
+		char name[NAME_MAX];
+		genome_name(scene_genome(), name);
+		link_open(name);
+		tmos_start_task(task, EV_PHONE, MS(PHONE_MS));
+	} else {
+		tmos_stop_task(task, EV_PHONE);
+		radio_stop();
+	}
+}
+
+/* The console: src/console.c, over USB serial, USB HID and Bluetooth */
+
+// USB calls it from its interrupt, Bluetooth from the main loop
+static void rx(int from, const uint8_t *buf, int len)
+{
+	static uint8_t n, who;
+	if (who != from)
+		n = 0; // the rest of a line of somebody else
+	who = from;
 	while (len--) {
 		uint8_t c = *buf++;
-		if (line_len)
+		if (line_from)
 			return; // the last one is still being worked on
 		if (c == '\r' || c == '\n') {
 			if (n) {
 				line[n] = 0;
-				line_len = n;
+				line_from = from;
 				n = 0;
 				tmos_set_event(task, EV_CONSOLE);
 			}
-		} else if (n < sizeof(line) - 1) {
+		} else if (c && n < sizeof(line) - 1) { // HID packets end in zeros
 			line[n++] = c;
 		}
 	}
 }
 
-static char *put_s(char *p, const char *s)
-{
-	while (*s)
-		*p++ = *s++;
-	return p;
-}
+static void rx_serial(uint8_t *buf, uint16_t len) { rx(FROM_SERIAL, buf, len); }
+static void rx_hid(uint8_t *buf, uint16_t len) { rx(FROM_HID, buf, len); }
+static void rx_phone(const uint8_t *buf, int len) { rx(FROM_PHONE, buf, len); }
 
-static char *put_n(char *p, const char *name, int32_t v)
+static void console(void)
 {
-	char d[10];
-	int n = 0;
-	p = put_s(p, name);
-	uint32_t u = v < 0 ? -(uint32_t)v : (uint32_t)v;
-	if (v < 0)
-		*p++ = '-';
-	do {
-		d[n++] = '0' + u % 10;
-		u /= 10;
-	} while (u);
-	while (n)
-		*p++ = d[--n];
-	return p;
+	static char out[CONSOLE_OUT];
+	if (link_sending()) { // the last answer is still on its way out of there
+		tmos_start_task(task, EV_CONSOLE, MS(20));
+		return;
+	}
+	int from = line_from, len = console_run(line, out);
+	line_from = 0;
+	if (from == FROM_SERIAL)
+		cdc_tx_poll((uint8_t *)out, len, 50);
+	else if (from == FROM_HID)
+		hiddev_tx_poll((uint8_t *)out, len, 50);
+	else
+		link_send(out, len);
 }
 
 extern char _ebss[], _eusrstack[];
@@ -227,76 +253,57 @@ static uint32_t stack_free(void)
 	return p - _ebss;
 }
 
-static void console(void)
-{
-	static char out[200];
-	char *p = out;
-	genome_t g;
+/* What the console needs, see app.h */
 
-	switch (line[0]) {
-	case 's': {
-		uint32_t n, wait;
-		char name[NAME_MAX];
-		genome_name(scene_genome(), name);
-		disp_stats(&n, &wait);
-		p = put_s(p, "pets " VERSION " ");
-		p = put_s(p, name);
-		p = put_n(p, " gen=", scene_genome()->gen);
-		p = put_n(p, " met=", scene_met());
-		p = put_n(p, " view=", scene_view_now());
-		p = put_n(p, " busy=", scene_busy());
-		p = put_n(p, " radio=", radio_is_on());
-		p = put_n(p, " heard=", radio_heard);
-		p = put_n(p, " errors=", radio_errors);
-		p = put_n(p, " nearest=", mate_nearest());
-		p = put_n(p, " late=", late);
-		p = put_n(p, " batt=", batt_raw());
-		p = put_n(p, " ramfree=", stack_free());
-		break;
-	}
-	case 'g': { // the genome
-		const uint8_t *b = (const uint8_t *)scene_genome();
-		for (int i = 0; i < GENOME_SIZE; i++) {
-			*p++ = "0123456789abcdef"[b[i] >> 4];
-			*p++ = "0123456789abcdef"[b[i] & 15];
-		}
-		break;
-	}
-	case 'n': // a new wild one, from the text that follows or by chance
-		if (searching || scene_busy()) {
-			p = put_s(p, "busy");
-			break;
-		}
-		stir_noise();
-		scene_wild(line_len > 2 ? hash32(line + 2, line_len - 2, 0) : noise);
-		p = put_s(p, "a new one is hatching");
-		break;
-	case 'u': // back to the one before
-		if (searching || scene_busy()) {
-			p = put_s(p, "busy");
-		} else if (saved_before(1, &g)) {
-			saved_add(&g, scene_met());
-			scene_start(&g, noise);
-			p = put_s(p, "the one before is back");
-		} else {
-			p = put_s(p, "there is none");
-		}
-		break;
-	case 'm':
-		if (!scene_busy() && !charge_screen)
-			search(!searching);
-		p = put_n(p, "looking=", searching);
-		break;
-	case 'v':
-		scene_next_view();
-		p = put_n(p, "view=", scene_view_now());
-		break;
-	default:
-		p = put_s(p, "s status, g genome, n [text] new, u undo, m mate, v view");
-	}
-	p = put_s(p, "\r\n");
-	line_len = 0;
-	cdc_tx_poll((uint8_t *)out, p - out, 50);
+void app_status(app_status_t *s)
+{
+	*s = (app_status_t) {
+		.radio = radio_is_on() == RADIO_MATE, .link = link_up(),
+		.heard = radio_heard, .errors = radio_errors,
+		.nearest = mate_nearest(), .late = late,
+		.batt = batt_raw(), .ram_free = stack_free(),
+	};
+}
+
+void app_awake(void)
+{
+	if (charge_screen)
+		play();
+}
+
+int app_searching(void) { return searching; }
+void app_search(int on) { search(on); }
+
+uint32_t app_random(void)
+{
+	stir_noise();
+	return noise;
+}
+
+void app_show(const genome_t *g)
+{
+	scene_start(g, noise);
+}
+
+// The very first start: the creature of this very chip hatches
+static void first_life(void)
+{
+	__attribute__((aligned(4))) uint8_t uid[8];
+	genome_t g;
+	GET_UNIQUE_ID(uid);
+	uint32_t chip = hash32(uid, sizeof(uid), 0);
+	genome_wild(&g, chip);
+	scene_set_met(0);
+	scene_start(&g, noise);
+	scene_wild(chip);
+}
+
+void app_reset(void)
+{
+	saved_reset();
+	brightness = saved_brightness();
+	disp_set_brightness(brightness);
+	first_life();
 }
 
 /* Keys */
@@ -328,8 +335,10 @@ static void handle_keys(uint8_t keys)
 			play();
 		return;
 	}
-	if ((keys & KEY1_SHORT) && !searching)
+	if ((keys & KEY1_SHORT) && !searching) {
 		scene_next_view();
+		phone(scene_view_now() == VIEW_STATS);
+	}
 	if (keys & KEY1_LONG) {
 		brightness = (brightness + 1) % BRIGHTNESS_LEVELS;
 		disp_set_brightness(brightness);
@@ -364,9 +373,18 @@ static uint16_t app_task(tmosTaskID id, uint16_t events)
 		return events ^ EV_TIMEOUT;
 	}
 	if (events & EV_SILENT) {
-		if (!searching)
+		if (!searching) {
 			radio_stop();
+			phone(scene_view_now() == VIEW_STATS);
+		}
 		return events ^ EV_SILENT;
+	}
+	if (events & EV_PHONE) {
+		if (link_up()) // look again later
+			tmos_start_task(task, EV_PHONE, MS(PHONE_MS));
+		else
+			phone(0);
+		return events ^ EV_PHONE;
 	}
 	if (events & EV_CHARGE) {
 		// Charger gone or battery full: off again, as before it came
@@ -379,7 +397,7 @@ static uint16_t app_task(tmosTaskID id, uint16_t events)
 		return events ^ EV_CHARGE;
 	}
 	if (events & EV_CONSOLE) {
-		if (line_len)
+		if (line_from)
 			console();
 		return events ^ EV_CONSOLE;
 	}
@@ -412,13 +430,15 @@ int main()
 	power_init();
 	keys_init();
 
-	cdc_onWrite(console_rx);
+	cdc_onWrite(rx_serial);
+	hiddev_onWrite(rx_hid);
 	usb_start();
 
 	brightness = saved_brightness();
 	disp_set_brightness(brightness);
 	disp_init();
 	radio_init();
+	link_init(rx_phone);
 	irq_priorities();
 	task = TMOS_ProcessEventRegister(app_task);
 	keys_on_event(keys_wake);
@@ -431,11 +451,7 @@ int main()
 		scene_set_met(met);
 		scene_start(&g, noise);
 	} else {
-		// The very first start: the creature of this very chip hatches
-		uint32_t chip = hash32(uid, sizeof(uid), 0);
-		genome_wild(&g, chip);
-		scene_start(&g, noise);
-		scene_wild(chip);
+		first_life();
 	}
 
 	// Woken by the charger: show the battery until a key is pressed
@@ -450,7 +466,7 @@ int main()
 	while (1) {
 		// With Bluetooth on, the main loop spins, as in the firmware
 		// this comes from: stopping the processor then is untested.
-		if (radio_is_on()) {
+		if (radio_is_on() || radio_settling()) {
 			TMOS_SystemProcess();
 			continue;
 		}

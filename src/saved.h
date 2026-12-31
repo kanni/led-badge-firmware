@@ -16,7 +16,15 @@
 // met: how many children the badge has had
 int saved_load(genome_t *g, uint16_t *met);          // the newest one. 0: there is none.
 void saved_add(const genome_t *g, uint16_t met);
-int saved_before(int back, genome_t *g); // back = 1: the one before the newest
+
+typedef struct {
+	uint32_t number;                // 1 is the first one since the reset
+	uint16_t met;                   // children the badge had had by then
+} saved_info_t;
+// back = 0: the newest, 1: the one before
+int saved_before(int back, genome_t *g, saved_info_t *info);
+uint32_t saved_count(void);             // number of the newest, 0: none
+void saved_reset(void);                 // forgets all of them and the brightness
 
 int saved_brightness(void);
 void saved_set_brightness(uint8_t level);

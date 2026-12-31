@@ -68,10 +68,13 @@ int main(void)
 		assert(met == i * 3);
 		assert(!memcmp(&g, &want, sizeof(g)));
 		for (int back = 1; back < SAVED_SLOTS; back++) {
-			int there = saved_before(back, &g);
+			saved_info_t info;
+			int there = saved_before(back, &g, &info);
 			assert(there == (back <= i));
 			want = make(i - back);
 			assert(!there || !memcmp(&g, &want, sizeof(g)));
+			assert(!there || (info.number == i - back + 1
+						&& info.met == (i - back) * 3));
 		}
 	}
 	for (int at = 0; at <= 65; at++) {
@@ -88,5 +91,24 @@ int main(void)
 	}
 	saved_set_brightness(3);
 	assert(saved_brightness() == 3 && saved_load(&g, &met));
+	// A reset forgets everything. If the power goes, the newest one is
+	// still there or nothing is, never an older one.
+	for (int at = 0; at <= SAVED_SLOTS + 1; at++) {
+		genome_t new = make(2000 + at);
+		for (int i = 0; i < 40 - at; i++) {
+			g = make(i);
+			saved_add(&g, 1);
+		}
+		saved_add(&new, 9);
+		cut = at;
+		if (!setjmp(power))
+			saved_reset();
+		cut = -1;
+		int there = saved_load(&g, &met);
+		assert(there == (at <= SAVED_SLOTS));
+		assert(!there || !memcmp(&g, &new, sizeof(g)));
+		saved_reset();
+		assert(!saved_count() && saved_brightness() == 1);
+	}
 	puts("saved: ok");
 }

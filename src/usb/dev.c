@@ -77,14 +77,14 @@ static void desc_config(USB_SETUP_REQ *request)
 
 static void desc_string(USB_SETUP_REQ *request)
 {
-	uint8_t *string_index[32] = {
+	uint8_t *string_index[4] = {
 		lang_desc,
 		vendor_info,
 		product_info,
 		serial_number
 	};
 	uint8_t index = request->wValue & 0xff;
-	if (index <= sizeof(string_index))
+	if (index < 4)
 		ctrl_start_load_block(string_index[index], string_index[index][0]);
 }
 

@@ -43,7 +43,7 @@ int saved_load(genome_t *g, uint16_t *met)
 	return newest >= 0;
 }
 
-int saved_before(int back, genome_t *g)
+int saved_before(int back, genome_t *g, saved_info_t *info)
 {
 	record_t r;
 	if (newest < 0 || back < 0 || back >= SAVED_SLOTS)
@@ -52,7 +52,26 @@ int saved_before(int back, genome_t *g)
 	if (!read_slot(slot, &r) || r.number != newest_number - back)
 		return 0;
 	*g = r.g;
+	info->number = r.number;
+	info->met = r.met;
 	return 1;
+}
+
+uint32_t saved_count(void)
+{
+	return newest < 0 ? 0 : newest_number;
+}
+
+void saved_reset(void)
+{
+	// The newest one last: if the power goes, it is still the one that is
+	// there, or none is
+	disp_pause();
+	EEPROM_ERASE(BRIGHT_ADDR, PAGE);
+	for (int i = 1; i <= SAVED_SLOTS; i++)
+		EEPROM_ERASE((newest + i) % SAVED_SLOTS * PAGE, PAGE);
+	disp_resume();
+	newest = -1;
 }
 
 void saved_add(const genome_t *g, uint16_t met)

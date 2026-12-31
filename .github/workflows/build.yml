@@ -21,7 +21,47 @@ permissions:
   contents: read
 
 jobs:
+  # The app for Mac and iPhone, tried out against a badge on a computer
+  app:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: |
+          cd app
+          build() { xcodebuild -project BadgePets.xcodeproj -scheme BadgePets -derivedDataPath "../out/$1" "${@:2}" -quiet CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual build; }
+          build mac-debug -configuration Debug -destination 'generic/platform=macOS'
+          build ios-debug -configuration Debug -destination 'generic/platform=iOS Simulator'
+          build mac -configuration Release -destination 'generic/platform=macOS'
+
+      - name: Try it out
+        run: |
+          app/trial.sh mac out/mac-debug/Build/Products/Debug/BadgePets.app trial/mac
+          app/trial.sh ios out/ios-debug/Build/Products/Debug-iphonesimulator/BadgePets.app trial/ios
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trial
+          path: trial/**/*.png
+
+      - name: Pack
+        run: |
+          mkdir dist
+          app=out/mac/Build/Products/Release/BadgePets.app
+          codesign --verify --strict "$app"
+          lipo -archs "$app/Contents/MacOS/BadgePets"
+          ditto -c -k --keepParent "$app" dist/BadgePets-mac.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app
+          path: dist
+
   build:
+    needs: app
     runs-on: ubuntu-latest
     permissions:
       contents: write # Only for the latest-build release.
@@ -63,6 +103,11 @@ jobs:
           cmp -s dist/$NAME-usb-c.bin dist/$NAME-micro-usb.bin && { echo "both boards got the same firmware"; exit 1; }
           (cd dist && cat *.sha256 && stat -c '%n %s bytes' *.bin)
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+          path: dist
+
       - uses: actions/upload-artifact@v4
         with:
           name: firmware
@@ -84,6 +129,7 @@ jobs:
             echo
             line usb-c "USB-C badge, KEY2 next to the USB port"
             line micro-usb "first generation with Micro USB. Do not run \`wchisp config reset\` on this board, see docs/HARDWARE.md"
+            echo "- \`BadgePets-mac.zip\`: the app for the Mac, see app/README.md"
           } > notes.md
-          gh release create "$tag" dist/*.bin dist/*.sha256 dist/*.elf \
+          gh release create "$tag" dist/*.bin dist/*.sha256 dist/*.elf dist/*.zip \
             --target "$GITHUB_SHA" --prerelease --title "$title" --notes-file notes.md
